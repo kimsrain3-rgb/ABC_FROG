@@ -32,5 +32,5 @@ export function clipUrl(line){
   const id=recordings.get(line);
   if(!id)return null;
   if(typeof __CLIP_MAP__!=='undefined')return __CLIP_MAP__[id]||null;
-  return 'kitchen/voice/'+id+'.mp3?v=playful-2';
+  return 'kitchen/voice/'+id+'.mp3?v=chef-b-3';
 }

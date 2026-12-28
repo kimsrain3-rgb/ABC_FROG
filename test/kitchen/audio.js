@@ -1,4 +1,4 @@
-import {clipUrl} from './recordings.js?v=playful-2';
+import {clipUrl} from './recordings.js?v=chef-b-3';
 
 // Match the main game's cached asset. The test page is one directory deeper.
 const musicUrl='../assets/game/sounds/bgm.mp3?v=20260827';
