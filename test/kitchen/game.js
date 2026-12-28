@@ -1,5 +1,6 @@
 import {createAudio} from './audio.js?v=chef-b-3';
 import {directionFor,makeGuide} from './guide.js';
+import {makeFlatBite} from './flat-bite.js?v=spoon-1';
 
 const $=id=>document.getElementById(id);
 const audio=createAudio();
@@ -12,9 +13,10 @@ const steps=[
 ];
 const labels={tomato:'Tomato',onion:'Onion',carrot:'Carrot',peeler:'Peeler',knife:'Knife',spoon:'Spoon'};
 const nameCount=['','One','Two','Three'];
-const lengths={wash:1460,peel:1210,cut:835,stir:965,serve:1510,place:310};
+const lengths={wash:1460,peel:1210,cut:835,stir:965,serve:2800,place:310};
 const initial=()=>({step:0,taps:0,food:false,tool:false,done:false,look:0,hint:false});
 let s=initial(),anim='',elapsed=0,last=0,frame=0,drag=null,stage=null;
+let serveTimer=0;
 let started=false,muted=false,firstDraw=false;
 const pointer=$('nudge');
 const coach=makeGuide(audio,showHint,hideHint);
@@ -93,9 +95,16 @@ function paint(){
  $('book').dataset.taps=s.taps;
  guide();if(!stage||$('stage').hidden)flat();
 }
+let drawBite=null;
 function flat(){
  const st=s.step,[,,food,tool]=step();
- const dish=['sink','board','board','pot','bowl'][st];
+ if(st===4){
+   drawBite??=makeFlatBite($('fallback'));
+   drawBite(anim==='serve'?elapsed/lengths.serve:0,s.done);
+   return;
+ }
+ drawBite=null;
+ const dish=['sink','board','board','pot'][st];
  $('fallback').innerHTML='<div class="chef">'+CookArt.frog(s.done)+'</div><div class="flatDish">'+icon(dish)+'</div>'+
    (s.food?'<div class="flatVeg">'+CookArt[food](st===2?s.taps:s.taps>0)+'</div>':'')+
    (s.tool?'<div class="flatTool">'+icon(tool)+'</div>':'');
@@ -115,6 +124,7 @@ function feedback(text){
 function start(kind){
  coach.clear();
  anim=kind;elapsed=0;last=performance.now();
+ if(kind==='serve')watchServe();
  $('action').disabled=true;$('play').disabled=true;
 }
 function place(key){
@@ -138,10 +148,11 @@ function act(){
  paint();
 }
 function finish(){
+ clearTimeout(serveTimer);
  anim='';elapsed=0;
  if(s.taps===step()[4]){
    if(s.step===4){
-     s.done=true;celebrate(true);audio.effect('yum');
+     s.done=true;celebrate(true);
    }else{
      s={...initial(),step:s.step+1};
    }
@@ -149,6 +160,7 @@ function finish(){
  paint();announce();
 }
 function reset(){
+ clearTimeout(serveTimer);
  cancelDrag();coach.clear();audio.stop({keepMusic:true});
  s=initial();anim='';elapsed=0;last=performance.now();
  $('pop').replaceChildren();$('stars').replaceChildren();paint();
@@ -220,13 +232,34 @@ $('say').addEventListener('click',()=>{
  if(anim)return;
  audio.unlock();audio.stop({keepMusic:true});announce();
 });
+// Some visible windows receive just one animation frame per second. Advance
+// the same clock if frames stall during the bite. A hidden app stays paused.
+function watchServe(){
+ clearTimeout(serveTimer);
+ if(anim!=='serve'||!frame||document.hidden)return;
+ const now=performance.now();
+ const stalled=now-last>=100;
+ if(stalled)advance(now);
+ if(anim==='serve')serveTimer=setTimeout(watchServe,Math.max(16,110-(performance.now()-last)));
+}
 function tick(now){
  frame=requestAnimationFrame(tick);
+ advance(now);
+}
+function advance(now){
  const delta=Math.max(0,now-last);
  if(delta<(anim?16:48))return;
  last=now;
  if(anim){
+   const before=elapsed;
    elapsed+=Math.min(delta,140);
+   if(anim==='serve'){
+     // The taste sound belongs to the sip. Crossing once avoids replaying
+     // it after a background pause, a slow frame, or an interrupted drag.
+     const sip=lengths.serve*.65;
+     if(before<sip&&elapsed>=sip)audio.effect('yum');
+     if($('stage').hidden)drawBite?.(Math.min(1,elapsed/lengths.serve),false);
+   }
    if(elapsed>=lengths[anim]){
      if(anim==='place'){
        anim='';elapsed=0;$('action').disabled=false;$('play').disabled=!!target();announce();
@@ -238,11 +271,13 @@ function tick(now){
  if(!firstDraw){firstDraw=true;$('loading')?.remove()}
 }
 function pause(){
+ clearTimeout(serveTimer);
  cancelAnimationFrame(frame);frame=0;cancelDrag();coach.clear();audio.stop();
 }
 function resume(){
  if(frame||document.hidden)return;
  last=performance.now();frame=requestAnimationFrame(tick);
+ if(anim==='serve')watchServe();
  if(started){
    audio.unlock();
    if(!s.done)announce();
@@ -252,7 +287,7 @@ document.addEventListener('visibilitychange',()=>document.hidden?pause():resume(
 window.addEventListener('pagehide',e=>{pause();if(!e.persisted)stage?.cleanup()});
 window.addEventListener('pageshow',()=>{if(firstDraw)resume()});
 try{
- const {makeStage}=await import('./stage.js?v=spoken-1');
+ const {makeStage}=await import('./stage.js?v=spoon-1');
  stage=makeStage($('stage'),fallback,()=>{$('stage').hidden=false;$('fallback').hidden=true;$('book').dataset.render='toon';if(!pointer.hidden)showHint()});
  stage.render(s,0,'',0);$('book').dataset.render='toon';
 }catch(error){stage?.cleanup();stage=null;console.warn('3D kitchen unavailable',error);fallback()}

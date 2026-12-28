@@ -176,6 +176,35 @@ function woodenSpoon(parent){
   });
 }
 
+// A little enamel tasting spoon. The handle and its contents share the same
+// pivot at the centre of the cup, so the fingers never slide along the shaft.
+export function makeTastingSpoon(){
+  const group=new T.Group();
+  group.name='Tasting spoon';
+  sculpt(group,'Cream enamel and cherry handle',({oval,tube,dab,lathe,band})=>{
+    lathe([[0,-.184],[.19,-.166],[.32,-.118],[.405,-.048],[.437,.013],
+      [.414,.054],[.381,.027],[.35,-.018],[.26,-.067],[.14,-.099],[0,-.111]],pearl,.027);
+    band(.421,.028,.028,jade,.012);
+    tube([[.36,-.057,0],[.56,-.015,0],[.84,.123,0],[1.4,.382,0],[1.94,.60,0]],
+      .095,0xd68b46,.028,clay);
+    tube([[.64,.086,.072],[.976,.243,.077],[1.46,.454,.075]],.019,0xffcf7b);
+    oval([1.787,.519,0],[.394,.164,.144],0xe95038,.029,[0,0,.38]);
+    dab([1.98,.657,.078],[.104,.034,.059],0xffb56b,[0,0,.38]);
+  });
+  const food=sculpt(group,'A spoonful',({oval,dab})=>{
+    oval([0,.042,0],[.396,.094,.391],0xffb423);
+    oval([-.108,.13,.029],[.144,.108,.148],0xff6626,.016);
+    oval([.129,.115,.049],[.101,.104,.108],0xa7d73e,.014);
+    dab([-.153,.213,.082],[.058,.023,.034],0xffd795);
+    dab([.106,.19,.113],[.031,.019,.028],0xf6ffbf);
+  });
+  const grip=new T.Object3D();
+  grip.name='Spoon grip';
+  grip.position.set(1.516,.394,.096);
+  group.add(grip);
+  return {group,food,grip};
+}
+
 export function makeSoup(serving=false){
   const group=new T.Group();
   group.name=serving?'Veggie soup':'Soup pot';
@@ -210,12 +239,18 @@ export function makeSoup(serving=false){
     return wisp;
   });
   let turn=0,wasStirring=false;
-  function update(time,stir=false,progress=0){
+  function update(time,stir=false,progress=0,eaten=0){
     const t=stir?Math.min(1,Math.max(0,progress)):0;
     const phase=TAU*(t*t*(3-2*t));
     if(!stir&&wasStirring)turn=(turn+PI*.681)%TAU;
     wasStirring=stir;
-    greens.position.y=surface+.015+.018*sin(time*2.6);
+    greens.position.y=surface+.015+.018*sin(time*2.6)-.406*eaten;
+    if(serving){
+      broth.visible=greens.visible=eaten<1;
+      broth.position.y=-.405*eaten;
+      broth.scale.x=broth.scale.z=1-.09*eaten;
+      greens.scale.set(1-.11*eaten,1-.92*eaten,1-.11*eaten);
+    }
     greens.rotation.y=turn+phase*.3405+.032*sin(time*1.64);
     if(ladle){
       ladle.position.set(.985*cos(phase+.84),surface+.058+.037*sin(phase),-.916*sin(phase+.84));
@@ -231,16 +266,12 @@ export function makeSoup(serving=false){
     });
     wisps.forEach((w,i)=>{
       const f=(time*.51+.295*i)%1,s=sin(PI*f);
-      w.scale.set(.7,s*.857+.018,.7);
+      w.scale.set(.7,(s*.857+.018)*(1-eaten),.7);
       w.position.x=(i-1)*1.127+.137*sin(time*2.495+i*2);
       w.position.y=surface+.153+f*.92;
-      w.visible=f>.04&&f<.957;
+      w.visible=eaten<1&&f>.04&&f<.957;
     });
   }
   update(0);
-  function empty(finished){
-    broth.visible=greens.visible=!finished;
-    if(finished)wisps.forEach(o=>o.visible=false);
-  }
-  return {group,update,ladle,empty};
+  return {group,update,ladle};
 }

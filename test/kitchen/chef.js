@@ -20,6 +20,7 @@ export function createChef() {
   const spheres = new Map();
   const PI = Math.PI, sin = Math.sin, cos = Math.cos;
   const clamp = x => Math.max(0,Math.min(1,x));
+  const smooth = x => { x=clamp(x); return x*x*(3-2*x) };
 
   function part(parent, name, build) {
     const part = new T.Group();
@@ -85,6 +86,7 @@ export function createChef() {
     oval([.75,-1.095,.83],[.16,.16,.154],0xff6a45,.035);
     dab([.707,-1.058,.977],[.055,.023,.015],0xffbb7a,.28);
   });
+  body.position.z=-.21;
   const faceZ = (x,y)=>.99*Math.sqrt(Math.max(0,1-(x/1.584)**2-((y+.172)/.91)**2));
   const head = part(group,'Lime frog',({oval,dab,line})=>{
     oval([0,-.172,0],[1.584,.91,.99],lime,.052,0,moss);
@@ -145,7 +147,10 @@ export function createChef() {
         dab([tip[0]-.022,tip[1]-.057,.233],[.045,.024,.01],0xe4f894,.5);
       }
     });
-    hands.push({hand,s});
+    const arm=part(group,'Reaching arm',({oval})=>{
+      oval([0,0,0],[.207,.50,.196],lime,.038,0,moss);
+    });
+    hands.push({hand,arm,s,shoulder:new T.Vector3(s*1.18,-.70,.96)});
   }
   for (const geometry of spheres.values()) geometry.dispose();
   spheres.clear();
@@ -193,33 +198,63 @@ export function createChef() {
     coords.needsUpdate=true;
   }
 
+  const lips=new T.Object3D();
+  head.add(lips);
+  const axis=new T.Vector3(0,1,0),delta=new T.Vector3(),local=new T.Vector3();
+  function reach(index,target,amount){
+    if(amount<=0)return;
+    const {hand,arm,shoulder,s}=hands[index];
+    group.worldToLocal(local.copy(target));
+    hand.position.lerp(local,amount);
+    hand.rotation.z+=s*.24*amount;
+    delta.subVectors(hand.position,shoulder);
+    arm.position.lerpVectors(shoulder,hand.position,.5);
+    arm.scale.y=delta.length();
+    arm.quaternion.setFromUnitVectors(axis,delta.normalize());
+    arm.visible=true;
+  }
   function update(time,mode='idle',progress=0,lookX=0) {
     const p=clamp(progress), bounce=sin(PI*p);
     const yum=mode==='yum', eating=mode==='eat';
-    const cheer=yum?1:mode==='happy'?bounce:0;
-    const bite=eating?bounce:0;
+    const taste=eating?smooth((p-.58)/.085):0;
+    const cheer=yum?1:mode==='happy'?bounce:eating?smooth((p-.8)/.19):0;
+    const bite=eating?smooth((p-.41)/.17)*(1-smooth((p-.63)/.095)):0;
+    const watching=eating?smooth(p/.19)*(1-taste):0;
+    const gulp=eating?sin(PI*clamp((p-.70)/.14)):0;
+    const lean=eating?smooth(p/.2)*(1-smooth((p-.8)/.2)):0;
     const sway=sin(time*2.76);
     const breath=.027*sin(time*2.96);
     const gaze=Math.min(1,Math.max(-1,lookX));
-    head.position.y=breath+.049*cheer-.135*bite+(yum ? .022*sin(time*7.4) : 0);
-    head.rotation.set(.046+.098*bite,.075*gaze+.021*sin(time*1.42),.022*sway+.064*cheer);
+    // Lean over the back edge of the table, keeping the apron behind it.
+    head.position.z=.56*lean;
+    head.position.y=breath+.049*cheer-.124*bite-.076*watching+.103*gulp+.022*cheer*sin(time*7.4);
+    head.rotation.set(.046+.097*watching-.096*gulp,.075*gaze+.021*sin(time*1.42),.022*sway+.064*cheer-.042*watching);
     body.scale.y=1-.016*sin(time*2.96);
     hat.rotation.z=.085+.035*sway+.067*cheer;
     const blink=clamp(1-Math.abs((time+.5)%3.67-2.83)*8.8);
-    const closed=Math.max(blink,cheer,bite*.88);
+    const closed=Math.max(blink*(1-watching),cheer,taste);
     for(const {eye,pupil,smile,s} of eyes) {
       eye.scale.y=Math.max(.01,1-closed*closed);
       eye.visible=closed<.78;
       smile.visible=!eye.visible;
-      pupil.position.set(-s*.034+.047*gaze,-.042+.021*sway,.184);
+      pupil.position.set(-s*(.034+.038*watching)+.047*gaze,-.042+.021*sway-.064*watching,.184);
     }
-    for(const {hand,s} of hands) {
+    for(const {hand,arm,s} of hands) {
+      arm.visible=false;
       const wave=cheer*(.5+.5*sin(time*10+s*1.44));
       hand.position.set(s*(1.47-.076*bite),-1.141+wave*.193,.918);
       hand.rotation.z=s*(.094+.105*wave);
     }
-    smile(.06+.68*cheer+.94*bite,bite);
+    smile(.06+.68*cheer+1.04*bite,.46*bite+.92*gulp);
+    lips.position.set(0,-.386,1.025);
+  }
+  function place(aspect,p,reduced){
+    const zoom=reduced?0:smooth(p/.25)*(1-smooth((p-.76)/.24));
+    const size=Math.min(1.04,aspect*.705);
+    group.scale.setScalar(size*(1+.378*zoom));
+    group.position.set(0,aspect*.19+size*(1.19-.20*zoom),-5);
+    return size;
   }
   update(0);
-  return {group,update};
+  return {group,update,place,reach,lips};
 }

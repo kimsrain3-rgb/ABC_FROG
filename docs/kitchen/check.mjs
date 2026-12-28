@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync,readdirSync,statSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
+import {Scene,Group,Vector3} from '../../test/kitchen/three.module.min.js';
+import {makeBite} from '../../test/kitchen/bite.js';
 import {createChef} from '../../test/kitchen/chef.js';
 import {vegetable} from '../../test/kitchen/vegetables.js';
 import {makeSoup} from '../../test/kitchen/soup.js';
@@ -52,13 +54,21 @@ for(const base of ['https://abcfrog.kr/','https://kimsrain3-rgb.github.io/ABC_FR
 }
 assert.equal((read('kitchen.html').match(/href="kitchen\/voice\//g)||[]).length,1);
 for(const line of recordings.keys())assert.equal(new URL(clipUrl(line),root).search,voiceVersion);
+const stageVersion=read('kitchen/game.js').match(/'\.\/stage\.js(\?v=[^']+)'/)?.[1];
+assert.ok(stageVersion);
+assert.ok(read('kitchen/game.js').includes('./flat-bite.js'+stageVersion));
+for(const module of ['bite','chef','soup'])assert.ok(read('kitchen/stage.js').includes('./'+module+'.js'+stageVersion));
+assert.ok(read('kitchen/bite.js').includes('./soup.js'+stageVersion));
 const carrot=vegetable('carrot'),onion=vegetable('onion'),tomato=vegetable('tomato');
 for(const part of ['tip','middle','base'])assert.ok(carrot.getObjectByName(part));
 assert.ok(onion.getObjectByName('skin'));
 const chef=createChef(),pot=makeSoup(),bowl=makeSoup(true);
 assert.ok(pot.ladle&&!bowl.ladle);
+const scene=new Scene(),table=new Group();
+scene.add(chef.group,table);table.add(bowl.group);
+const {cup,pose}=makeBite(scene,chef,bowl);
 let meshes=0,triangles=0;
-for(const rootObject of [chef.group,carrot,onion,tomato,pot.group,bowl.group]){
+for(const rootObject of [chef.group,carrot,onion,tomato,pot.group,bowl.group,cup]){
  let shaded=false;
  rootObject.traverse(o=>{
    if(!o.isMesh)return;
@@ -75,10 +85,59 @@ for(const rootObject of [chef.group,carrot,onion,tomato,pot.group,bowl.group]){
 for(const mode of ['idle','eat','happy','yum'])for(let i=0;i<=20;i++){
  chef.update(i/10,mode,i/20,.7);
  pot.update(i/10,true,i/20);
- bowl.update(i/10,false,0);bowl.empty(mode==='yum');
+ bowl.update(i/10,false,0,mode==='yum'?1:0);
  for(const {group} of [chef,pot,bowl]){
   group.updateMatrixWorld(true);
   group.traverse(o=>assert.ok(o.matrixWorld.elements.every(Number.isFinite),o.name));
  }
+}
+
+// The spoon travels between the rotated table and the moving chef. Test the
+// short and tall phone canvas proportions, with and without camera motion.
+const food=cup.getObjectByName('A spoonful'),grip=cup.getObjectByName('Spoon grip');
+const hand=chef.group.children.find(o=>o.name==='Three little fingers' && o.position.x>0);
+const broth=bowl.group.getObjectByName('Golden broth'),greens=bowl.group.getObjectByName('Garden vegetables');
+const world=o=>o.getWorldPosition(new Vector3());
+const nodes=new Set();
+scene.traverse(o=>nodes.add(o));
+for(const aspect of [1.35,1.71])for(const reduced of [false,true]){
+ const size=Math.min(1.04,aspect*.705);
+ table.scale.setScalar(Math.min(1.04,aspect*.74));
+ table.position.set(0,-aspect*3.1,1);table.rotation.x=.54;
+ function frame(p){
+  const eating=p>0 && p<1;
+  assert.equal(chef.place(aspect,p,reduced),size);
+  chef.update(p,eating?'eat':p===1?'yum':'idle',p,.6);
+  bowl.group.position.set(0,-.21,0);
+  cup.visible=false;pose(p,p,size,reduced);
+  scene.updateMatrixWorld(true);
+  const apronMaskZ=chef.group.position.z+.865*chef.group.scale.x;
+  const back=bowl.group.localToWorld(new Vector3(0,1.78,-2.49));
+  assert.ok(back.z>apronMaskZ,'table mask must not cut into the back of the bowl');
+  for(const arm of chef.group.children.filter(o=>o.visible&&o.name==='Reaching arm')){
+    assert.ok(arm.localToWorld(new Vector3(0,-.5,0)).z>apronMaskZ,'arm above table');
+  }
+  let seen=0;
+  scene.traverse(o=>{
+   assert.ok(nodes.has(o) && o.matrixWorld.elements.every(Number.isFinite),o.name);
+   seen++;
+  });
+  assert.equal(seen,nodes.size);
+  assert.ok(cup.visible);
+  if(p>=.14&&p<=.92)assert.ok(world(hand).distanceTo(world(grip))<1e-5,'hand must hold the handle');
+  return world(cup).distanceTo(world(chef.lips));
+ }
+ frame(0);assert.ok(broth.visible && greens.visible && !food.visible);
+ const rest=world(cup);
+ frame(.26);
+ const dip=bowl.group.worldToLocal(world(cup));
+ assert.ok(Math.hypot(dip.x,dip.z)<1 && dip.y<1.75 && !food.visible,'dip into soup');
+ const loaded=frame(.34);assert.ok(food.visible);
+ const raised=frame(.48);assert.ok(food.visible && raised<loaded);
+ const sip=frame(.60);assert.ok(food.visible && sip<raised && sip<.75*size);
+ frame(.69);assert.ok(!food.visible);
+ for(let i=0;i<=100;i++)frame(i/100);
+ frame(1);assert.ok(!broth.visible && !greens.visible && !food.visible);
+ frame(0);assert.ok(broth.visible && greens.visible && !food.visible && world(cup).distanceTo(rest)<1e-5);
 }
 console.log('Kitchen offline checks passed',{bytes,meshes,triangles});

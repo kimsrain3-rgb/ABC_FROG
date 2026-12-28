@@ -1,7 +1,8 @@
 import * as T from './three.module.min.js';
-import {createChef} from './chef.js';
+import {createChef} from './chef.js?v=spoon-1';
 import {vegetable} from './vegetables.js';
-import {makeSoup} from './soup.js';
+import {makeSoup} from './soup.js?v=spoon-1';
+import {makeBite} from './bite.js?v=spoon-1';
 
 const PI=Math.PI, tau=PI*2, sin=Math.sin, cos=Math.cos;
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -122,7 +123,8 @@ export function makeStage(canvas, onLost, onRestore) {
  const soupShadow=shadow(props,.12,.21,2.86,2.66);
  const parcel=group(props);
  const bubbles=Array.from({length:12},(_,i)=>ball(parcel,i%2?0xfffadb:0xb1ebfa,0,0,0,.15,.15,.15,.04,true));
- const all=[...veg,sink,board,slicer,peeler,pot.group,bowl.group,foodShadow,soupShadow,parcel];
+ const bite=makeBite(scene,chef,bowl);
+ const all=[...veg,sink,board,slicer,peeler,pot.group,bowl.group,foodShadow,soupShadow,parcel,bite.cup];
  let aspect=1.4,shown=true,ended=false;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  function resize(){
@@ -131,10 +133,6 @@ export function makeStage(canvas, onLost, onRestore) {
    camera.top=aspect*5;camera.bottom=-camera.top;camera.updateProjectionMatrix();
    renderer.setPixelRatio(Math.min(1.65,devicePixelRatio||1,740/width));
    renderer.setSize(width,height,false);
-   const size=Math.min(1.04,aspect*.705);
-   chef.group.scale.setScalar(size);
-   chef.group.position.set(0,aspect*.19+size*1.19,-5);
-   rim.position.set(0,aspect*.19-6,-5+.865*size);
    table.scale.setScalar(Math.min(1.04,aspect*.74));
    table.position.set(0,-aspect*3.10,1);
  }
@@ -143,6 +141,8 @@ export function makeStage(canvas, onLost, onRestore) {
    if(!shown||ended)return;
    const t=reduced?0:time,down=sin(p*PI),cut=anim==='cut',wash=anim==='wash',peel=anim==='peel',feed=anim==='serve';
    const st=s.step;
+   const size=chef.place(aspect,feed?p:0,reduced);
+   rim.position.set(0,aspect*.19-6,chef.group.position.z+.865*chef.group.scale.x);
    // A small invitation during a hint. The action still waits for a touch.
    const pulse=s.hint&&!anim&&!reduced?sin(t*3.5)**2:0;
    const react=anim===['wash','peel','cut','stir'][st]&&s.taps===[1,1,2,3][st];
@@ -206,13 +206,14 @@ export function makeStage(canvas, onLost, onRestore) {
    }else{
      const cooking=st===3,dish=cooking?pot:bowl;
      dish.group.visible=true;soupShadow.visible=true;
-     const f=feed?ease(p/.54)*(1-ease((p-.68)/.32)):0;
-     dish.group.position.set(0,f*(aspect*4.1-1.55)-.21+(cooking?0:pulse*.14),-f*1.2);
-     dish.group.scale.setScalar((cooking?1:1.07)*(1-.54*f));
-     dish.update(t,anim==='stir',p);
-     if(!cooking)dish.empty(s.done||(feed&&p>.57));
-     if(cooking){pot.ladle.visible=s.tool;pot.ladle.rotation.z+=pulse*.17}
-     if(s.done)dish.group.scale.setScalar(.98);
+     dish.group.position.set(0,-.21+(cooking?0:pulse*.14),0);
+     if(cooking){
+       pot.update(t,anim==='stir',p);
+       pot.ladle.visible=s.tool;pot.ladle.rotation.z+=pulse*.17;
+     }else bite.pose(s.done?1:feed?p:0,t,size,reduced);
+     const footprint=cooking?1:dish.group.scale.x/1.07;
+     soupShadow.position.z=.21+dish.group.position.z;
+     soupShadow.scale.set(2.86*footprint,2.66*footprint,1);
    }
    renderer.render(scene,camera);
  }
