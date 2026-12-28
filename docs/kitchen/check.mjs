@@ -1,0 +1,56 @@
+// Offline geometry and package checks. No browser, network, SDK or audio calls.
+import assert from 'node:assert/strict';
+import {existsSync,readFileSync,readdirSync,statSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {createChef} from '../../test/kitchen/chef.js';
+import {vegetable} from '../../test/kitchen/vegetables.js';
+import {makeSoup} from '../../test/kitchen/soup.js';
+const root=new URL('../../test/',import.meta.url);
+const read=file=>readFileSync(new URL(file,root),'utf8');
+const manifest=JSON.parse(read('manifest.json'));
+for(const base of ['https://abcfrog.kr/test/','https://kimsrain3-rgb.github.io/ABC_FROG/test/']){
+ for(const key of ['start_url','scope'])assert.equal(new URL(manifest[key],base+'manifest.json').href,base);
+}
+for(const icon of manifest.icons)assert.ok(existsSync(new URL(icon.src,root)));
+assert.match(read('index.html'),/location\.replace\('kitchen\.html\?b=/);
+for(const file of ['kitchen.html','cook.html','cook.js','cook.css','cook-voice.js','cook-art.js']){
+ assert.ok(read(file).length>100);
+}
+const folder=new URL('kitchen/',root);
+let bytes=0;
+for(const filename of readdirSync(folder)){
+ const file=new URL(filename,folder);
+ bytes+=statSync(file).size;
+ if(filename.endsWith('.js'))assert.ok(readFileSync(file,'utf8').length>0,fileURLToPath(file));
+}
+assert.ok(bytes<1500000);
+const carrot=vegetable('carrot'),onion=vegetable('onion'),tomato=vegetable('tomato');
+for(const part of ['tip','middle','base'])assert.ok(carrot.getObjectByName(part));
+assert.ok(onion.getObjectByName('skin'));
+const chef=createChef(),pot=makeSoup(),bowl=makeSoup(true);
+assert.ok(pot.ladle&&!bowl.ladle);
+let meshes=0,triangles=0;
+for(const rootObject of [chef.group,carrot,onion,tomato,pot.group,bowl.group]){
+ let shaded=false;
+ rootObject.traverse(o=>{
+   if(!o.isMesh)return;
+   meshes++;
+   const geometry=o.geometry;
+   const vertices=geometry.attributes.position;
+   assert.ok(vertices.count>0 && vertices.array.every(Number.isFinite));
+   if(geometry.index)assert.ok(geometry.index.array.every(i=>i<vertices.count));
+   triangles+=(geometry.index?.count??vertices.count)/3;
+   if(o.material.isMeshToonMaterial)shaded=true;
+ });
+ assert.ok(shaded,rootObject.name);
+}
+for(const mode of ['idle','eat','happy','yum'])for(let i=0;i<=20;i++){
+ chef.update(i/10,mode,i/20,.7);
+ pot.update(i/10,true,i/20);
+ bowl.update(i/10,false,0);bowl.empty(mode==='yum');
+ for(const {group} of [chef,pot,bowl]){
+  group.updateMatrixWorld(true);
+  group.traverse(o=>assert.ok(o.matrixWorld.elements.every(Number.isFinite),o.name));
+ }
+}
+console.log('Kitchen offline checks passed',{bytes,meshes,triangles});

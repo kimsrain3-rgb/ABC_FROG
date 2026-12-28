@@ -1,0 +1,172 @@
+// One lane for English and kitchen sounds. No clock or callback here drives the game.
+const actions = new Map([
+  ['cutNow','Cut!'], ['washNow','Wash!'], ['peelNow','Peel!'],
+  ['stirNow','Stir!'], ['serveNow','Serve!']
+]);
+const lengths = new Map([
+  ['place',.085], ['wash',.265], ['peel',.188], ['cut',.117],
+  ['stir',.23], ['serve',.155], ['yum',.19]
+]);
+
+// Short, unpitched gestures and damped contact transients. Each is made once.
+function kitchenSound(ctx,key) {
+  const rate=ctx.sampleRate;
+  const buffer=ctx.createBuffer(1,Math.ceil(lengths.get(key)*rate),rate);
+  const out=buffer.getChannelData(0);
+  function tap(start,duration,volume,hz,sweep=0,noise=0) {
+    const first=Math.floor(start*rate), n=Math.floor(duration*rate);
+    for(let i=0;i<n && i+first<out.length;i++) {
+      const t=i/rate, x=i/n;
+      const hit=Math.sin(2*Math.PI*t*(hz+.5*sweep*x));
+      const shape=Math.min(1,t*950)*Math.exp(-6*x);
+      out[first+i]+=volume*shape*(hit+noise*(Math.random()*2-1));
+    }
+  }
+  function rub(start,duration,volume,bright) {
+    const first=Math.floor(start*rate), n=Math.floor(duration*rate);
+    let slow=0,fast=0;
+    for(let i=0;i<n && i+first<out.length;i++) {
+      const sample=Math.random()*2-1;
+      slow+=.045*(sample-slow);
+      fast+=bright*(sample-fast);
+      out[first+i]+=volume*(fast-slow)*Math.sin(Math.PI*i/n);
+    }
+  }
+  switch(key) {
+    case 'place':
+      tap(0,.08,.117,345,-170,.28);
+      break;
+    case 'wash':
+      rub(0,.25,.085,.37);
+      tap(.027,.08,.079,650,1300);
+      tap(.145,.09,.08,476,1500);
+      break;
+    case 'peel':
+      rub(0,.155,.126,.62);
+      rub(.127,.057,.085,.53);
+      break;
+    case 'cut':
+      tap(0,.095,.18,207,-76,.45);
+      tap(.002,.048,.089,783,-185,.27);
+      rub(.035,.078,.105,.51);
+      break;
+    case 'stir':
+      rub(0,.221,.192,.19);
+      tap(.056,.081,.062,254,685);
+      tap(.14,.071,.043,364,1100);
+      break;
+    case 'serve':
+      tap(0,.126,.119,247,-64,.24);
+      tap(.006,.144,.052,1058,-9);
+      break;
+    case 'yum':
+      rub(0,.127,.128,.25);
+      tap(.103,.079,.088,381,-372,.1);
+      break;
+  }
+  return buffer;
+}
+
+export function createAudio() {
+  const buffers=new Map(), queue=[];
+  let ctx=null, speaker=null, muted=false, active=null, timer=0;
+  function unlock() {
+    if(muted) return;
+    try {
+      speaker=window.speechSynthesis;
+      speaker?.getVoices?.();
+    } catch { /* English captions remain available. */ }
+    try {
+      const Audio=window.AudioContext || window.webkitAudioContext;
+      if(Audio && !ctx) ctx=new Audio();
+      if(ctx && ctx.state!=='running') ctx.resume()?.catch(()=>{});
+    } catch { /* Sound effects are optional. */ }
+  }
+  function stop() {
+    queue.length=0;
+    clearTimeout(timer);
+    timer=0;
+    const job=active;
+    active=null;
+    job?.cancel?.();
+  }
+  function mute(value) {
+    muted=Boolean(value);
+    if(muted) stop();
+    else unlock();
+  }
+  function playNext() {
+    if(active || muted || timer) return;
+    let job;
+    while((job=queue.shift())) {
+      if(job.important || Date.now()-job.when<1100) break;
+    }
+    if(!job) return;
+    active=job;
+    const finish=(abort=false)=>{
+      if(active!==job) return;
+      active=null;
+      clearTimeout(timer);
+      if(abort) job.cancel?.();
+      timer=setTimeout(()=>{timer=0;playNext()},job.text?100:45);
+    };
+    try {
+      if(job.text) {
+        const utterance=new window.SpeechSynthesisUtterance(job.text);
+        utterance.lang='en-US';
+        utterance.rate=.88;
+        utterance.pitch=1.06;
+        const voices=(speaker.getVoices?.() || []).filter(v=>/^en[-_]us$/i.test(v.lang));
+        const voice=voices.find(v=>v.localService) || voices[0];
+        if(voice) utterance.voice=voice;
+        utterance.onend=utterance.onerror=()=>finish();
+        job.cancel=()=>{
+          utterance.onend=utterance.onerror=null;
+          try { speaker.cancel() } catch {}
+        };
+        // A few mobile speech engines lose end events after interruptions.
+        timer=setTimeout(()=>finish(true),Math.max(6500,3000+job.text.length*185));
+        speaker.speak(utterance);
+      } else {
+        if(!buffers.has(job.key)) buffers.set(job.key,kitchenSound(ctx,job.key));
+        const source=ctx.createBufferSource();
+        source.buffer=buffers.get(job.key);
+        source.connect(ctx.destination);
+        source.onended=()=>{source.disconnect();finish()};
+        job.cancel=()=>{
+          source.onended=null;
+          try { source.stop();source.disconnect() } catch {}
+        };
+        timer=setTimeout(()=>finish(true),source.buffer.duration*1000+350);
+        source.start();
+      }
+    } catch { finish(true) }
+  }
+  function enqueue(job) {
+    // Skip stale gestures first. Keep the spoken counts and the next instruction.
+    if(job.text && job.text===(queue.at(-1) || active)?.text) return;
+    if(job.important) {
+      for(let i=queue.length-1;i>=0;i--) {
+        if(queue[i].text && !queue[i].important) queue.splice(i,1);
+      }
+    }
+    if(queue.length>=8) {
+      const drop=queue.findIndex(j=>!j.important);
+      if(drop<0 && !job.important) return;
+      queue.splice(Math.max(0,drop),1);
+    }
+    job.when=Date.now();
+    queue.push(job);
+    playNext();
+  }
+  function say(key) {
+    if(muted || !speaker || !window.SpeechSynthesisUtterance || typeof key!=='string') return;
+    const original=typeof CookVoice!=='undefined' && CookVoice.lines[key]?.text;
+    const text=original || actions.get(key) || key.trim();
+    if(text) enqueue({text,important:Boolean(original)});
+  }
+  function effect(key) {
+    if(!muted && ctx && lengths.has(key)) enqueue({key});
+  }
+  return {unlock,say,effect,stop,mute};
+}
