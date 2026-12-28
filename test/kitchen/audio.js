@@ -1,5 +1,59 @@
 import {clipUrl} from './recordings.js?v=playful-2';
 
+// Match the main game's cached asset. The test page is one directory deeper.
+const musicUrl='../assets/game/sounds/bgm.mp3?v=20260827';
+const musicLevel=.18, speechLevel=.055;
+function safeAudio(src) {
+  try {
+    const track=new window.Audio();
+    track.onerror=()=>{};
+    track.loop=true;
+    track.src=src;
+    return track;
+  } catch {
+    return {paused:true,play(){},pause(){}};
+  }
+}
+
+// Stream the long loop independently of the small decoded-voice cache. Use
+// Web Audio gain on mobile devices where element.volume can be read-only.
+function createMusic(ctx) {
+  const track=safeAudio(musicUrl);
+  let gain=null;
+  if(ctx?.createMediaElementSource && ctx.createGain) {
+    try {
+      const node=ctx.createGain();
+      node.gain.value=musicLevel;
+      node.connect(ctx.destination);
+      ctx.createMediaElementSource(track).connect(node);
+      gain=node.gain;
+    } catch { /* Keep native element playback when routing isn't supported. */ }
+  }
+  function duck(quiet) {
+    const level=quiet?speechLevel:musicLevel;
+    try {
+      if(gain) {
+        gain.cancelScheduledValues(ctx.currentTime);
+        gain.setTargetAtTime(level,ctx.currentTime,quiet ? .025 : .18);
+      } else {
+        track.volume=level;
+        // Avoid full-volume music drowning out speech on limited WebViews.
+        if(track.volume>level+.01)track.muted=true;
+      }
+    } catch {
+      try { track.muted=true; } catch {}
+    }
+  }
+  function play() {
+    try { if(track.paused && !track.error)track.play()?.catch(()=>{}); } catch {}
+  }
+  function pause() {
+    try { track.pause(); } catch {}
+  }
+  duck(false);
+  return {ctx,play,pause,duck};
+}
+
 // One lane for recorded English, speech synthesis and kitchen sounds.
 const maxClips=16, maxBytes=8*1024*1024, loadTimeout=1300;
 const actions = new Map([
@@ -81,30 +135,40 @@ export function createAudio() {
   const buffers=new Map(), clips=new Map(), queue=[];
   let clipBytes=0;
   let ctx=null, speaker=null, muted=false, active=null, timer=0;
+  let started=false, music=null;
   function unlock() {
-    if(muted) return;
+    started=true;
+    if(muted || globalThis.document?.hidden) return;
+    if(ctx?.state==='running' && music) { music.play(); return; }
     try {
       speaker=window.speechSynthesis;
       speaker?.getVoices?.();
     } catch { /* Visual cues remain available. */ }
     try {
-      const Audio=window.AudioContext || window.webkitAudioContext;
-      if(Audio && (!ctx || ctx.state==='closed')) ctx=new Audio();
+      const Context=window.AudioContext || window.webkitAudioContext;
+      if(Context && (!ctx || ctx.state==='closed')) ctx=new Context();
       if(ctx && ctx.state!=='running') ctx.resume()?.catch(()=>{});
     } catch { /* Sound effects are optional. */ }
+    if(!music || music.ctx!==ctx) {
+      music?.pause();
+      music=createMusic(ctx);
+    }
+    music.play();
   }
-  function stop() {
+  function stop({keepMusic=false}={}) {
     queue.length=0;
     clearTimeout(timer);
     timer=0;
     const job=active;
     active=null;
     job?.cancel?.();
+    if(!keepMusic)music?.pause();
+    music?.duck(false);
   }
   function mute(value) {
     muted=Boolean(value);
     if(muted) stop();
-    else unlock();
+    else if(started) unlock();
   }
   function idle() {
     return !active && !timer && queue.length===0;
@@ -211,7 +275,7 @@ export function createAudio() {
     while((job=queue.shift())) {
       if(job.cue || job.important || Date.now()-job.when<1100) break;
     }
-    if(!job) return;
+    if(!job) { music?.duck(false); return; }
     active=job;
     job.finish=(abort=false)=>{
       if(active!==job) return;
@@ -222,6 +286,8 @@ export function createAudio() {
     };
     try {
       if(job.text) {
+        // Stay quiet across queued counts and the gaps before the next cue.
+        music?.duck(true);
         if(job.url)void playClip(job);
         else speak(job);
       } else {

@@ -1,4 +1,4 @@
-import {createAudio} from './audio.js?v=playful-2';
+import {createAudio} from './audio.js?v=playful-2&music=1';
 import {directionFor,makeGuide} from './guide.js';
 
 const $=id=>document.getElementById(id);
@@ -49,7 +49,7 @@ function announce(){
 function begin(){
  if(started)return;
  started=true;$('book').classList.remove('intro');
- if(!muted)audio.unlock();
+ audio.unlock();
  paint();announce();
 }
 function prompt(){
@@ -149,7 +149,7 @@ function finish(){
  paint();announce();
 }
 function reset(){
- cancelDrag();coach.clear();audio.stop();
+ cancelDrag();coach.clear();audio.stop({keepMusic:true});
  s=initial();anim='';elapsed=0;last=performance.now();
  $('pop').replaceChildren();$('stars').replaceChildren();paint();
  announce();
@@ -171,7 +171,10 @@ $('scene').addEventListener('click',e=>{
  else if(!anim&&!s.done)coach.missed();
 });
 area.addEventListener('pointerdown',e=>{
- if(!started||!e.isPrimary||e.button!==0||drag||s.done)return;
+ if(!started||!e.isPrimary||e.button!==0||drag)return;
+ // A mobile browser may require a fresh tap after returning from the background.
+ if(!muted)audio.unlock();
+ if(s.done)return;
  if(anim&&!(anim==='place'&&target()))return;
  const tile=e.target.closest('[data-item]'),surface=e.target.closest('#play');
  if(!tile&&!surface)return;
@@ -215,7 +218,7 @@ $('sound').addEventListener('click',()=>{
 $('say').addEventListener('click',()=>{
  if(!started){begin();return}
  if(anim)return;
- audio.unlock();audio.stop();announce();
+ audio.unlock();audio.stop({keepMusic:true});announce();
 });
 function tick(now){
  frame=requestAnimationFrame(tick);
@@ -237,7 +240,14 @@ function tick(now){
 function pause(){
  cancelAnimationFrame(frame);frame=0;cancelDrag();coach.clear();audio.stop();
 }
-function resume(){if(!frame&&!document.hidden){last=performance.now();frame=requestAnimationFrame(tick);if(started&&!s.done)announce()}}
+function resume(){
+ if(frame||document.hidden)return;
+ last=performance.now();frame=requestAnimationFrame(tick);
+ if(started){
+   audio.unlock();
+   if(!s.done)announce();
+ }
+}
 document.addEventListener('visibilitychange',()=>document.hidden?pause():resume());
 window.addEventListener('pagehide',e=>{pause();if(!e.persisted)stage?.cleanup()});
 window.addEventListener('pageshow',()=>{if(firstDraw)resume()});

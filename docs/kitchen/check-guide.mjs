@@ -126,6 +126,81 @@ try {
   const clip=data=>({url:new TextDecoder().decode(data),duration:.75,length:18000,numberOfChannels:1});
   const success=async url=>{requests.push(url);return response(url)};
   class ClipAudio extends MockAudio { async decodeAudioData(data){return clip(data)} }
+
+  // Model the music element separately from the short, decoded voice clips.
+  const tracks=[],levels=[];
+  class Track {
+    paused=true; plays=0; volume=1;
+    constructor(src){this.src=src;tracks.push(this)}
+    play(){this.paused=false;this.plays++;return Promise.resolve()}
+    pause(){this.paused=true}
+  }
+  class MusicContext extends ClipAudio {
+    get currentTime(){return now/1000}
+    createMediaElementSource(track){
+      return {connect(node){track.level=node.gain;return node}};
+    }
+    createGain(){
+      return {connect(){},gain:{
+        value:1,cancelScheduledValues(){},setTargetAtTime(v){levels.push(v);this.value=v}
+      }};
+    }
+  }
+  window={...phone,Audio:Track,AudioContext:MusicContext};
+  globalThis.fetch=async url=>response(url);
+  const kitchen=createAudio();
+  kitchen.mute(true);kitchen.mute(false);
+  assert.equal(tracks.length,0,'no music before Play');
+  kitchen.unlock();kitchen.unlock();
+  assert.equal(tracks.length,1,'first Play creates a single music element');
+  const [bgm]=tracks;
+  assert.equal(bgm.src,'../assets/game/sounds/bgm.mp3?v=20260827');
+  assert.ok(bgm.loop && !bgm.paused && kitchen.idle());
+  assert.equal(bgm.plays,1);
+  assert.ok(bgm.level,'route the loop through Web Audio where available');
+  const normal=bgm.level.value;
+  assert.ok(normal>0 && normal<=.25);
+  levels.length=0;
+  kitchen.cue(tomato.line);kitchen.say('one');kitchen.say('two');await flush();
+  assert.equal(events.pop().url,clipUrl(tomato.line));
+  assert.ok(bgm.level.value>0 && bgm.level.value<normal);
+  await settle();assert.equal(bgm.level.value,normal);
+  assert.ok(levels.slice(0,-1).every(level=>level<normal),'no volume surge between counts');
+  globalThis.fetch=async()=>({ok:false});
+  kitchen.cue(faucet.line);await flush();
+  assert.equal(heard.at(-1).text,faucet.line);
+  assert.ok(bgm.level.value<normal);
+  await settle();assert.equal(bgm.level.value,normal);
+  kitchen.cue(tomato.line);kitchen.stop({keepMusic:true});await settle();
+  assert.ok(kitchen.idle() && !bgm.paused && bgm.level.value===normal);
+  kitchen.cue(tomato.line);kitchen.mute(true);kitchen.unlock();await settle();
+  assert.ok(kitchen.idle() && bgm.paused);
+  kitchen.mute(false);assert.ok(!bgm.paused && bgm.level.value===normal);
+  kitchen.stop();assert.ok(bgm.paused);
+  globalThis.document={hidden:true};
+  try { kitchen.unlock();assert.ok(bgm.paused,'stay paused in a hidden tab') }
+  finally { delete globalThis.document }
+  kitchen.unlock();assert.ok(!bgm.paused);
+  assert.equal(tracks.length,1,'reuse one loop on replay and resume');
+  kitchen.stop();
+
+  // Without a media source node, use the element's own volume control.
+  window={AudioContext:ClipAudio,Audio:Track};
+  globalThis.fetch=async url=>response(url);
+  const direct=createAudio();direct.unlock();
+  const element=tracks.at(-1),level=element.volume;
+  assert.ok(element!==bgm && !element.paused && level>0 && level<=.25);
+  direct.cue(tomato.line);await flush();assert.ok(element.volume<level);
+  await settle();assert.equal(element.volume,level);direct.stop();assert.ok(element.paused);
+
+  // Playback policy can block the music without blocking English instructions.
+  let denied=0;
+  window.Audio=class extends Track {async play(){denied++;throw Error('Blocked')}};
+  events.length=0;
+  const blocked=createAudio();blocked.unlock();blocked.cue(tomato.line);await settle();
+  assert.equal(denied,1);
+  assert.equal(events.pop().url,clipUrl(tomato.line));blocked.stop();
+
   window={AudioContext:ClipAudio};globalThis.fetch=success;
   const recorded=createAudio();recorded.unlock();events.length=0;
   recorded.cue(tomato.line);recorded.say('one');recorded.say('two');recorded.say('three');
@@ -172,4 +247,4 @@ try {
   globalThis.fetch=original.fetch;
   Date.now=original.now;delete globalThis.window;delete globalThis.CookVoice;
 }
-console.log('PASS: 14 targets, reminders, 27 recorded lines, cache, counts, cancellation, fallback, silence and no speech engine');
+console.log('PASS: 14 targets, reminders, 27 recorded lines, cache, counts, cancellation, fallback, silence, music ducking and resume');

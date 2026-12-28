@@ -42,6 +42,14 @@ const voiceVersion=new URL(clipUrl('Wash the tomato!'),root).search;
 assert.ok(voiceVersion.startsWith('?v=') && voiceVersion.length>3);
 assert.ok(read('kitchen/game.js').includes('./audio.js'+voiceVersion));
 assert.ok(read('kitchen/audio.js').includes('./recordings.js'+voiceVersion));
+// Keep the long loop shared with the main game, outside the startup preload.
+const bgm=read('../script.js').match(/\bbgm:\s*'([^']+)'/)?.[1];
+assert.ok(bgm && read('kitchen/audio.js').includes("'../"+bgm+"'"));
+assert.ok(statSync(new URL('../'+bgm,root)).size>0);
+assert.doesNotMatch(read('kitchen.html'),/bgm\.mp3/);
+for(const base of ['https://abcfrog.kr/','https://kimsrain3-rgb.github.io/ABC_FROG/']){
+ assert.equal(new URL('../'+bgm,base+'test/kitchen.html').href,new URL(bgm,base).href);
+}
 assert.equal((read('kitchen.html').match(/href="kitchen\/voice\//g)||[]).length,1);
 for(const line of recordings.keys())assert.equal(new URL(clipUrl(line),root).search,voiceVersion);
 const carrot=vegetable('carrot'),onion=vegetable('onion'),tomato=vegetable('tomato');
