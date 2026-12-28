@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {createChef} from '../../test/kitchen/chef.js';
 import {vegetable} from '../../test/kitchen/vegetables.js';
 import {makeSoup} from '../../test/kitchen/soup.js';
+import {recordings,clipUrl} from '../../test/kitchen/recordings.js';
 const root=new URL('../../test/',import.meta.url);
 const read=file=>readFileSync(new URL(file,root),'utf8');
 const manifest=JSON.parse(read('manifest.json'));
@@ -18,12 +19,25 @@ for(const file of ['kitchen.html','cook.html','cook.js','cook.css','cook-voice.j
 }
 const folder=new URL('kitchen/',root);
 let bytes=0;
-for(const filename of readdirSync(folder)){
- const file=new URL(filename,folder);
+for(const filename of readdirSync(folder,{recursive:true})){
+ const relative=filename.replaceAll('\\','/');
+ if(!statSync(new URL(relative,folder)).isFile())continue;
+ const file=new URL(relative,folder);
  bytes+=statSync(file).size;
  if(filename.endsWith('.js'))assert.ok(readFileSync(file,'utf8').length>0,fileURLToPath(file));
 }
 assert.ok(bytes<1500000);
+assert.equal(recordings.size,27);
+assert.equal(new Set(recordings.values()).size,27);
+const names=readdirSync(new URL('voice/',folder));
+assert.equal(names.length,recordings.size);
+for(const [line,id] of recordings){
+ assert.ok(names.includes(id+'.mp3'));
+ const mp3=readFileSync(new URL(clipUrl(line),root));
+ assert.ok(mp3.length>3000 && mp3[0]===0xff && (mp3[1]&0xe0)===0xe0,line);
+}
+assert.ok(read('kitchen.html').includes('href="'+clipUrl('Wash the tomato!')+'"'));
+assert.ok(read('kitchen.html').includes('AI-generated voice'));
 const carrot=vegetable('carrot'),onion=vegetable('onion'),tomato=vegetable('tomato');
 for(const part of ['tip','middle','base'])assert.ok(carrot.getObjectByName(part));
 assert.ok(onion.getObjectByName('skin'));

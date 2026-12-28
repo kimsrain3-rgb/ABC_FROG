@@ -1,4 +1,7 @@
-// One lane for English and kitchen sounds. No clock or callback here drives the game.
+import {clipUrl} from './recordings.js';
+
+// One lane for recorded English, speech synthesis and kitchen sounds.
+const maxClips=16, maxBytes=8*1024*1024, loadTimeout=1300;
 const actions = new Map([
   ['cutNow','Cut!'], ['washNow','Wash!'], ['peelNow','Peel!'],
   ['stirNow','Stir!'], ['serveNow','Serve!']
@@ -75,7 +78,8 @@ function kitchenSound(ctx,key) {
 }
 
 export function createAudio() {
-  const buffers=new Map(), queue=[];
+  const buffers=new Map(), clips=new Map(), queue=[];
+  let clipBytes=0;
   let ctx=null, speaker=null, muted=false, active=null, timer=0;
   function unlock() {
     if(muted) return;
@@ -85,7 +89,7 @@ export function createAudio() {
     } catch { /* Visual cues remain available. */ }
     try {
       const Audio=window.AudioContext || window.webkitAudioContext;
-      if(Audio && !ctx) ctx=new Audio();
+      if(Audio && (!ctx || ctx.state==='closed')) ctx=new Audio();
       if(ctx && ctx.state!=='running') ctx.resume()?.catch(()=>{});
     } catch { /* Sound effects are optional. */ }
   }
@@ -109,16 +113,97 @@ export function createAudio() {
     for(let i=queue.length-1;i>=0;i--) {
       if(queue[i].cue) queue.splice(i,1);
     }
-    // A late reminder can be interrupted. Ordinary speech and counts finish.
-    if(active?.hint) active.finish(true);
+    // Drop a stale download or reminder. Started directions and counts finish.
+    if(active?.hint || (active?.cue && active.loading)) active.finish(true);
   }
   function cue(text,{ding=false}={}) {
     clearCue();
     if(muted || typeof text!=='string' || !text.trim()) return;
     if(ding && ctx) enqueue({key:'hint',cue:true,hint:true});
-    if(speaker && window.SpeechSynthesisUtterance) {
-      enqueue({text:text.trim(),cue:true,hint:ding});
+    enqueue({text:text.trim(),cue:true,hint:ding});
+  }
+  function canSpeak(){
+    return speaker && window.SpeechSynthesisUtterance;
+  }
+  function speak(job) {
+    if(!canSpeak()){job.finish();return}
+    try {
+      const utterance=new window.SpeechSynthesisUtterance(job.text);
+      utterance.lang='en-US';
+      utterance.rate=.88;
+      utterance.pitch=1.06;
+      let voices=[];
+      try { voices=speaker.getVoices?.() || [] } catch {}
+      const us=voices.filter(v=>/^en[-_]us$/i.test(v.lang));
+      const voice=us.find(v=>v.localService) || us[0] || voices.find(v=>/^en([-_]|$)/i.test(v.lang));
+      if(voice) utterance.voice=voice;
+      utterance.onend=utterance.onerror=()=>job.finish();
+      job.cancel=()=>{
+        utterance.onend=utterance.onerror=null;
+        try { speaker.cancel() } catch {}
+      };
+      // A few mobile speech engines lose end events after interruptions.
+      timer=setTimeout(()=>job.finish(true),Math.max(6500,3000+job.text.length*185));
+      speaker.speak(utterance);
+    } catch { job.finish(true) }
+  }
+  function playBuffer(job,buffer) {
+    const source=ctx.createBufferSource();
+    source.buffer=buffer;
+    source.connect(ctx.destination);
+    source.onended=()=>{try { source.disconnect() } catch {} job.finish()};
+    job.cancel=()=>{
+      source.onended=null;
+      try { source.stop() } catch {}
+      try { source.disconnect() } catch {}
+    };
+    timer=setTimeout(()=>job.finish(true),buffer.duration*1000+350);
+    source.start();
+  }
+  function remember(text,buffer){
+    const bytes=buffer.length*buffer.numberOfChannels*4;
+    if(!Number.isFinite(bytes) || bytes>maxBytes)return;
+    while(clips.size>=maxClips || clipBytes+bytes>maxBytes){
+      const oldest=clips.keys().next().value;
+      clipBytes-=clips.get(oldest).bytes;
+      clips.delete(oldest);
     }
+    clips.set(text,{buffer,bytes});
+    clipBytes+=bytes;
+  }
+  async function playClip(job){
+    job.loading=true;
+    // Decode cannot be aborted. The load flag also rules out late success
+    // after the timeout switched this same queue entry to speech synthesis.
+    const pending=()=>active===job && job.loading;
+    function fallback(){
+      if(!pending())return;
+      job.loading=false;
+      clearTimeout(timer);
+      job.cancel?.();
+      speak(job);
+    }
+    try {
+      let buffer=clips.get(job.text)?.buffer;
+      if(!buffer){
+        const controller=typeof AbortController!=='undefined'?new AbortController():null;
+        job.cancel=()=>controller?.abort();
+        timer=setTimeout(fallback,loadTimeout);
+        const response=await fetch(job.url,{signal:controller?.signal});
+        if(!pending())return;
+        if(!response.ok)throw Error('Missing clip');
+        const data=await response.arrayBuffer();
+        if(!pending())return;
+        buffer=await ctx.decodeAudioData(data);
+        if(!pending())return;
+        if(!(buffer?.duration>0))throw Error('Empty clip');
+        remember(job.text,buffer);
+      }
+      if(ctx.state && ctx.state!=='running')throw Error('Playback unavailable');
+      clearTimeout(timer);
+      playBuffer(job,buffer);
+      job.loading=false;
+    } catch { fallback() }
   }
   function playNext() {
     if(active || muted || timer) return;
@@ -128,7 +213,7 @@ export function createAudio() {
     }
     if(!job) return;
     active=job;
-    const finish=job.finish=(abort=false)=>{
+    job.finish=(abort=false)=>{
       if(active!==job) return;
       active=null;
       clearTimeout(timer);
@@ -137,39 +222,19 @@ export function createAudio() {
     };
     try {
       if(job.text) {
-        const utterance=new window.SpeechSynthesisUtterance(job.text);
-        utterance.lang='en-US';
-        utterance.rate=.88;
-        utterance.pitch=1.06;
-        let voices=[];
-        try { voices=speaker.getVoices?.() || [] } catch {}
-        const us=voices.filter(v=>/^en[-_]us$/i.test(v.lang));
-        const voice=us.find(v=>v.localService) || us[0] || voices.find(v=>/^en([-_]|$)/i.test(v.lang));
-        if(voice) utterance.voice=voice;
-        utterance.onend=utterance.onerror=()=>finish();
-        job.cancel=()=>{
-          utterance.onend=utterance.onerror=null;
-          try { speaker.cancel() } catch {}
-        };
-        // A few mobile speech engines lose end events after interruptions.
-        timer=setTimeout(()=>finish(true),Math.max(6500,3000+job.text.length*185));
-        speaker.speak(utterance);
+        if(job.url)void playClip(job);
+        else speak(job);
       } else {
         if(!buffers.has(job.key)) buffers.set(job.key,kitchenSound(ctx,job.key));
-        const source=ctx.createBufferSource();
-        source.buffer=buffers.get(job.key);
-        source.connect(ctx.destination);
-        source.onended=()=>{try { source.disconnect() } catch {} finish()};
-        job.cancel=()=>{
-          source.onended=null;
-          try { source.stop();source.disconnect() } catch {}
-        };
-        timer=setTimeout(()=>finish(true),source.buffer.duration*1000+350);
-        source.start();
+        playBuffer(job,buffers.get(job.key));
       }
-    } catch { finish(true) }
+    } catch { job.finish(true) }
   }
   function enqueue(job) {
+    if(job.text){
+      if(ctx?.decodeAudioData && typeof fetch==='function')job.url=clipUrl(job.text);
+      if(!job.url && !canSpeak())return;
+    }
     // Skip stale gestures first. Keep the spoken counts and the next instruction.
     if(job.text && job.text===(queue.at(-1) || active)?.text) return;
     if(job.important) {
@@ -188,7 +253,7 @@ export function createAudio() {
     playNext();
   }
   function say(key) {
-    if(muted || !speaker || !window.SpeechSynthesisUtterance || typeof key!=='string') return;
+    if(muted || typeof key!=='string') return;
     const original=typeof CookVoice!=='undefined' && CookVoice.lines[key]?.text;
     const text=original || actions.get(key) || key.trim();
     if(text) enqueue({text,important:Boolean(original)});

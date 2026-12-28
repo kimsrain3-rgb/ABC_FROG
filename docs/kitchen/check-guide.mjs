@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {makeGuide,directionFor} from '../../test/kitchen/guide.js';
 import {createAudio} from '../../test/kitchen/audio.js';
+import {clipUrl} from '../../test/kitchen/recordings.js';
 
 // Six choices and eight actions, including the final bowl.
 const recipe=[
@@ -25,6 +26,9 @@ assert.ok(directions[7].x>directions[8].x);
 const [tomato,faucet]=directions;
 const done=directionFor({step:4,taps:1,done:true},null);
 assert.deepEqual(done,{line:'Yummy! Thank you!'});
+const phrases=new Set([...directions.flatMap(d=>[d.line,d.hint]),done.line,'One.','Two.','Three.']);
+assert.equal(phrases.size,27);
+for(const text of phrases)assert.ok(clipUrl(text),text);
 
 const cues=[],shown=[];
 let visible=false;
@@ -45,7 +49,8 @@ assert.equal(cues.length,6);assert.deepEqual(cues.at(-1),[done.line]);
 // Drive the real audio queue with a virtual clock and fake playback callbacks.
 let now=0,id=0;
 const timers=new Map(),events=[];
-const original={setTimeout,clearTimeout,now:Date.now};
+const original={setTimeout,clearTimeout,now:Date.now,fetch:globalThis.fetch};
+globalThis.fetch=()=>{throw Error('Network disabled in this test')};
 globalThis.setTimeout=(fn,ms)=>{timers.set(++id,{fn,at:now+ms});return id};
 globalThis.clearTimeout=k=>timers.delete(k);
 Date.now=()=>now;
@@ -56,6 +61,17 @@ function drain(){
     timers.delete(k);now=t.at;t.fn();
   }
   assert.fail('Audio timers did not settle');
+}
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
+async function settle(){
+  // Flush already resolved fetch/decode promises before each virtual deadline.
+  for(let n=0;n<100;n++){
+    await flush();
+    if(!timers.size)return;
+    const [k,t]=[...timers].sort((a,b)=>a[1].at-b[1].at)[0];
+    timers.delete(k);now=t.at;t.fn();
+  }
+  assert.fail('Clip timers did not settle');
 }
 class MockAudio {
   sampleRate=24000; state='running';
@@ -96,14 +112,64 @@ try {
   assert.ok(heard.every(u=>u.lang==='en-US'&&u.voice===english));
   window.speechSynthesis.getVoices=()=>[other];
   audio.cue(done.line);drain();assert.equal(heard.at(-1).voice,other);
+  const phone=window;
   audio.mute(true);window={};
   for(const a of [audio,createAudio()]){
     a.unlock();const silent=makeGuide(a,show,hide);
     silent.begin(tomato);silent.update(3600);drain();
     assert.ok(visible && a.idle());assert.equal(events.length,5);
   }
+
+  // Only stub responses are used, never a request to the public test server.
+  const requests=[];
+  const response=url=>({ok:true,arrayBuffer:async()=>new TextEncoder().encode(url).buffer});
+  const clip=data=>({url:new TextDecoder().decode(data),duration:.75,length:18000,numberOfChannels:1});
+  const success=async url=>{requests.push(url);return response(url)};
+  class ClipAudio extends MockAudio { async decodeAudioData(data){return clip(data)} }
+  window={AudioContext:ClipAudio};globalThis.fetch=success;
+  const recorded=createAudio();recorded.unlock();events.length=0;
+  recorded.cue(tomato.line);recorded.say('one');recorded.say('two');recorded.say('three');
+  await settle();assert.ok(recorded.idle());
+  assert.deepEqual(events.map(b=>b.url),[tomato.line,'One.','Two.','Three.'].map(clipUrl));
+  recorded.cue(tomato.line);await settle();assert.equal(requests.length,4);
+  for(const text of phrases){recorded.cue(text);await settle()}
+  assert.equal(new Set(requests).size,27);
+  const beforeReload=requests.length;
+  recorded.cue(tomato.line);await settle();assert.equal(requests.length,beforeReload+1); // oldest evicted
+
+  window={...phone,AudioContext:ClipAudio};heard.length=events.length=0;
+  const mixed=createAudio();mixed.unlock();
+  mixed.cue(tomato.line);await settle();assert.equal(heard.length,0);
+  assert.equal(events.pop().url,clipUrl(tomato.line));
+  globalThis.fetch=async()=>({ok:false});
+  mixed.cue(faucet.line);await settle();
+  assert.deepEqual(heard.map(u=>u.text),[faucet.line]);
+  globalThis.fetch=success;
+  ClipAudio.prototype.decodeAudioData=async()=>{throw Error('Bad MP3')};
+  mixed.cue(tomato.hint);await settle();
+  assert.deepEqual(heard.map(u=>u.text),[faucet.line,tomato.hint]);
+
+  // Decode can complete after cancellation, even when the fetch was aborted.
+  let release;
+  ClipAudio.prototype.decodeAudioData=data=>new Promise(resolve=>{release=()=>resolve(clip(data))});
+  for(const cancel of [()=>mixed.clearCue(),()=>mixed.stop(),()=>mixed.mute(true)]){
+    release=null;mixed.cue(faucet.line);await flush();assert.equal(typeof release,'function');
+    cancel();release();await settle();assert.ok(mixed.idle());mixed.mute(false);
+  }
+  assert.equal(heard.length,2);assert.equal(events.length,0);
+  mixed.cue(faucet.line);await flush();drain();release();await settle();
+  assert.equal(heard.length,3);assert.equal(heard.at(-1).text,faucet.line);
+  assert.equal(events.length,0);assert.ok(mixed.idle());
+  let signal;
+  globalThis.fetch=(url,options)=>new Promise(resolve=>{
+    signal=options.signal;release=()=>resolve(response(url));
+  });
+  mixed.cue(faucet.line);mixed.stop();assert.ok(signal.aborted);
+  release();await settle();assert.ok(mixed.idle());
+  assert.equal(heard.length,3);assert.equal(events.length,0);
 }finally{
   globalThis.setTimeout=original.setTimeout;globalThis.clearTimeout=original.clearTimeout;
+  globalThis.fetch=original.fetch;
   Date.now=original.now;delete globalThis.window;delete globalThis.CookVoice;
 }
-console.log('PASS: 14 targets + completion, hint timing, misses, double taps, counts, English voice selection, silence and no speech engine');
+console.log('PASS: 14 targets, reminders, 27 recorded lines, cache, counts, cancellation, fallback, silence and no speech engine');

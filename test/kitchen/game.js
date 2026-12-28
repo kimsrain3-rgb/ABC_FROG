@@ -1,4 +1,4 @@
-import {createAudio} from './audio.js?v=spoken-1';
+import {createAudio} from './audio.js?v=recorded-1';
 import {directionFor,makeGuide} from './guide.js';
 
 const $=id=>document.getElementById(id);
@@ -159,6 +159,9 @@ function cancelDrag(){
 }
 function inside(r,x,y){return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom}
 const area=$('book');
+if(/^ko\b/i.test(navigator.language)){
+ $('voice-note').lang='ko';$('voice-note').textContent='AI로 만든 영어 음성입니다';
+}
 const starters=document.querySelectorAll('.starter-food');
 starters[0].innerHTML=icon('tomato');starters[1].innerHTML=icon('carrot');
 $('begin').addEventListener('click',begin);
