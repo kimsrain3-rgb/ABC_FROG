@@ -1,0 +1,109 @@
+// Run with node docs/kitchen/check-guide.mjs. No browser, devices or network.
+import assert from 'node:assert/strict';
+import {makeGuide,directionFor} from '../../test/kitchen/guide.js';
+import {createAudio} from '../../test/kitchen/audio.js';
+
+// Six choices and eight actions, including the final bowl.
+const recipe=[
+  ['tomato','faucet'],['onion','peeler','onion'],['carrot','knife','line','line'],
+  ['spoon','soup','soup','soup'],['bowl']
+];
+const choices=[1,2,2,1,0], directions=[];
+recipe.forEach((row,step)=>row.forEach((item,i)=>{
+  const key=i<choices[step]?item:null;
+  const state={step,taps:Math.max(0,i-choices[step])};
+  for(const flat of [false,true]){
+    const d=directionFor(state,key,flat);
+    assert.ok(d.line && d.hint.includes(item));
+    if(key)assert.equal(d.key,key);
+    else assert.ok(d.x>0 && d.x<100 && d.y>48 && d.y<100);
+    if(!flat)directions.push(d);
+  }
+}));
+assert.equal(directions.length,14);
+assert.ok(directions[7].x>directions[8].x);
+const [tomato,faucet]=directions;
+const done=directionFor({step:4,taps:1,done:true},null);
+assert.deepEqual(done,{line:'Yummy! Thank you!'});
+
+const cues=[],shown=[];
+let visible=false;
+const show=d=>{shown.push(d);visible=true},hide=()=>{visible=false};
+const guide=makeGuide({idle:()=>true,clearCue(){},cue:(...args)=>cues.push(args)},show,hide);
+guide.begin(tomato);
+guide.update(3599);assert.equal(visible,false);
+guide.update(1);assert.deepEqual(shown,[tomato]);
+guide.update(7599);assert.equal(shown.length,1);
+guide.update(1);guide.update(60000);assert.equal(shown.length,2);
+assert.deepEqual(cues,[[tomato.line],[tomato.hint,{ding:true}],[tomato.hint,{ding:true}]]);
+guide.begin(faucet);guide.missed();guide.missed();
+assert.equal(cues.length,5);assert.equal(shown.at(-1),faucet);
+guide.clear();guide.update(60000);assert.equal(visible,false);
+guide.begin(done);guide.update(60000);guide.missed();
+assert.equal(cues.length,6);assert.deepEqual(cues.at(-1),[done.line]);
+
+// Drive the real audio queue with a virtual clock and fake playback callbacks.
+let now=0,id=0;
+const timers=new Map(),events=[];
+const original={setTimeout,clearTimeout,now:Date.now};
+globalThis.setTimeout=(fn,ms)=>{timers.set(++id,{fn,at:now+ms});return id};
+globalThis.clearTimeout=k=>timers.delete(k);
+Date.now=()=>now;
+function drain(){
+  for(let n=0;n<100;n++){
+    if(!timers.size)return;
+    const [k,t]=[...timers].sort((a,b)=>a[1].at-b[1].at)[0];
+    timers.delete(k);now=t.at;t.fn();
+  }
+  assert.fail('Audio timers did not settle');
+}
+class MockAudio {
+  sampleRate=24000; state='running';
+  createBuffer(_,n,rate){
+    const samples=new Float32Array(n);
+    return {samples,duration:n/rate,getChannelData:()=>samples};
+  }
+  createBufferSource(){
+    return {connect(){},disconnect(){},stop(){clearTimeout(this.timer)},start(){
+      events.push(this.buffer);
+      this.timer=setTimeout(()=>this.onended?.(),this.buffer.duration*1000);
+    }};
+  }
+}
+globalThis.window={AudioContext:MockAudio,SpeechSynthesisUtterance:class{constructor(text){this.text=text}},
+  speechSynthesis:{speak(u){events.push(u.text);this.timer=setTimeout(()=>u.onend?.(),300)},cancel(){clearTimeout(this.timer)}}};
+globalThis.CookVoice={lines:{one:{text:'One.'},two:{text:'Two.'},three:{text:'Three.'}}};
+try {
+  const audio=createAudio();audio.unlock();
+  audio.cue(tomato.hint,{ding:true});assert.ok(!audio.idle());drain();
+  assert.equal(events.length,2);assert.equal(events[1],tomato.hint);
+  const {samples}=events[0];
+  assert.ok(samples.some(n=>n>.05));
+  assert.deepEqual(samples.slice(0,4800),samples.slice(4800,9600));
+  events.length=0;
+  audio.say('one');audio.say('two');audio.say('three');audio.cue('old',{ding:true});
+  audio.cue(faucet.line);drain();
+  assert.deepEqual(events,['One.','Two.','Three.',faucet.line]);
+  audio.cue('stale',{ding:true});audio.clearCue();drain();
+  assert.ok(audio.idle());assert.equal(events.length,5);
+  // Some devices enumerate the Korean system voice before English.
+  const heard=[];
+  const english={lang:'en-US',localService:true}, other={lang:'en-GB',localService:true};
+  window.speechSynthesis.getVoices=()=>[{lang:'ko-KR',localService:true},other,{lang:'en-US'},english];
+  window.speechSynthesis.speak=u=>{heard.push(u);window.speechSynthesis.timer=setTimeout(()=>u.onend?.(),350)};
+  audio.cue(tomato.line);audio.cue(tomato.hint,{ding:true});audio.clearCue();audio.cue(faucet.line);drain();
+  assert.deepEqual(heard.map(u=>u.text),[tomato.line,faucet.line]);
+  assert.ok(heard.every(u=>u.lang==='en-US'&&u.voice===english));
+  window.speechSynthesis.getVoices=()=>[other];
+  audio.cue(done.line);drain();assert.equal(heard.at(-1).voice,other);
+  audio.mute(true);window={};
+  for(const a of [audio,createAudio()]){
+    a.unlock();const silent=makeGuide(a,show,hide);
+    silent.begin(tomato);silent.update(3600);drain();
+    assert.ok(visible && a.idle());assert.equal(events.length,5);
+  }
+}finally{
+  globalThis.setTimeout=original.setTimeout;globalThis.clearTimeout=original.clearTimeout;
+  Date.now=original.now;delete globalThis.window;delete globalThis.CookVoice;
+}
+console.log('PASS: 14 targets + completion, hint timing, misses, double taps, counts, English voice selection, silence and no speech engine');

@@ -96,7 +96,7 @@ export function makeStage(canvas, onLost, onRestore) {
  cord(sink,brass,[[-2.34,1.24,-1.32],[-2.34,3.39,-1.32],[-2.23,3.89,-1.29],[-1.89,4.12,-1.25],[-1.43,4.08,-1.17],[-.46,3.9,-.42],[-.21,3.7,-.24],[-.21,3.44,-.24]],.165,.045);
  ball(sink,0xffe18a,-2.34,1.52,-1.32,.43,.26,.39,.1);
  ball(sink,0xffcc5c,-2.34,2.38,-1.24,.33,.32,.41,.09);
- ball(sink,0xf87554,-2.34,2.38,-.77,.55,.15,.14,.11);
+ const handle=ball(sink,0xf87554,-2.34,2.38,-.77,.55,.15,.14,.11);
  ball(sink,0xffdc84,-.21,3.48,-.24,.27,.18,.27,.13);
  const drops=Array.from({length:12},()=>ball(sink,0x59c6ef,0,0,0,.1,.15,.1,.09,true));
  const tomato=vegetable('tomato'),onion=vegetable('onion'),carrot=vegetable('carrot');
@@ -143,6 +143,8 @@ export function makeStage(canvas, onLost, onRestore) {
    if(!shown||ended)return;
    const t=reduced?0:time,down=sin(p*PI),cut=anim==='cut',wash=anim==='wash',peel=anim==='peel',feed=anim==='serve';
    const st=s.step;
+   // A small invitation during a hint. The action still waits for a touch.
+   const pulse=s.hint&&!anim&&!reduced?sin(t*3.5)**2:0;
    const react=anim===['wash','peel','cut','stir'][st]&&s.taps===[1,1,2,3][st];
    chef.update(t,s.done?'yum':feed?'eat':react?'happy':'idle',p,s.look||0);
    all.forEach(o=>o.visible=false);
@@ -152,6 +154,7 @@ export function makeStage(canvas, onLost, onRestore) {
    if(st===0){
      sink.visible=true;
      sink.position.y=-.81;
+     handle.rotation.z=pulse*.29;
      for(let i=0;i<drops.length;i++){
        const a=(t*(wash?3.65:.84)+i*.157)%1,o=drops[i];
        o.visible=wash||i===0;
@@ -181,6 +184,7 @@ export function makeStage(canvas, onLost, onRestore) {
      if(st===1){
        onion.position.set(0,.56+(s.tool?0:bounce),.35);onion.scale.setScalar(1.24);
        onion.rotation.y=peel?p*PI:0;
+       onion.rotation.z=pulse*.09;
        skin.visible=!(peel&&p>.77);
        skin.position.y=peel?ease(p*1.3)*1.42:0;
        skin.scale.setScalar(peel?1+down*.18:1);
@@ -197,17 +201,17 @@ export function makeStage(canvas, onLost, onRestore) {
        slicer.visible=s.tool;
        const x=.29+1.18*((s.taps-(cut?1:0))===0?.9:-.4);
        slicer.position.set(x+.48*(1-(cut?sin(PI*clamp(p/.72)):0)),2.49+(cut?-1.75*sin(PI*clamp(p/.72)):bounce),-.68);
-       slicer.rotation.z=-.43+(cut?.40*down:0);
+       slicer.rotation.z=-.43+(cut?.40*down:.09*pulse);
      }
    }else{
      const cooking=st===3,dish=cooking?pot:bowl;
      dish.group.visible=true;soupShadow.visible=true;
      const f=feed?ease(p/.54)*(1-ease((p-.68)/.32)):0;
-     dish.group.position.set(0,f*(aspect*4.1-1.55)-.21,-f*1.2);
+     dish.group.position.set(0,f*(aspect*4.1-1.55)-.21+(cooking?0:pulse*.14),-f*1.2);
      dish.group.scale.setScalar((cooking?1:1.07)*(1-.54*f));
      dish.update(t,anim==='stir',p);
      if(!cooking)dish.empty(s.done||(feed&&p>.57));
-     if(cooking)pot.ladle.visible=s.tool;
+     if(cooking){pot.ladle.visible=s.tool;pot.ladle.rotation.z+=pulse*.17}
      if(s.done)dish.group.scale.setScalar(.98);
    }
    renderer.render(scene,camera);

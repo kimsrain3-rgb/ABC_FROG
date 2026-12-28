@@ -8,10 +8,10 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="../assets/ui/icons/icon-192x192.png">
 <link rel="preload" href="kitchen/nunito.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="kitchen/book.css">
+<link rel="stylesheet" href="kitchen/book.css?v=spoken-1">
 </head>
 <body>
-<main id="book">
+<main id="book" class="intro">
   <div id="scene">
     <div class="room"></div>
     <div class="table"><i></i></div>
@@ -22,19 +22,32 @@
       <h1>Frog’s Kitchen</h1>
       <button id="sound" aria-label="Mute sound"><svg viewBox="0 0 32 32"><path fill="currentColor" d="M4 12h5l7-6v20l-7-6H4Z"/><path class="loud" d="M21 11q5 5 0 10m4-14q9 9 0 18"/><path class="silent" d="m21 12 8 8m0-8-8 8"/></svg></button>
     </header>
-    <button id="say" aria-label="Hear the instruction again"><span id="line" aria-live="polite">Wash the tomato!</span>
+    <button id="say" aria-label="Hear the instruction again"><span id="line" aria-live="polite">Let’s cook!</span>
     <svg viewBox="0 0 32 32"><path fill="currentColor" d="M4 12h5l7-6v20l-7-6H4Z"/><path d="M21 11q5 5 0 10m4-14q9 9 0 18"/></svg></button>
     <div id="stars" aria-hidden="true"></div>
     <button id="play" type="button" aria-label="Cooking table"></button>
     <div id="marks" aria-hidden="true"></div><div id="pop" aria-live="polite"></div>
   </div>
   <section id="tray" aria-label="Cooking choices">
+    <button type="button" id="begin" aria-label="Play">
+      <span class="starter-food" aria-hidden="true"></span>
+      <span class="start-disc"><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M17 11q0-6 6-3l30 18q5 4 0 8L23 52q-6 3-6-3z" fill="#fffbee" stroke="#4a702b" stroke-width="2.5"/></svg></span>
+      <span class="starter-food" aria-hidden="true"></span>
+    </button>
     <div class="caption"><span id="prompt"></span></div>
     <div id="cards"></div>
     <div id="actionRow" hidden><button id="action"></button></div>
     <div id="track" aria-label="Recipe progress"></div>
   </section>
   <div class="paper" aria-hidden="true"></div>
+  <span id="nudge" hidden aria-hidden="true">
+    <svg viewBox="0 0 72 82" fill="none">
+      <path d="M16 48 6 35Q1 28 7 24Q11 21 17 26L23 31V10C23 1 36 1 36 10V26C40 21 47 23 48 29C53 26 59 29 59 34Q69 32 68 43L67 53Q66 61 59 68L32 69Z" fill="#ffebbd" stroke="#7b4226" stroke-width="3.6" stroke-linejoin="round"/>
+      <path d="M36 26V35M48 29V36M59 34 58 40" stroke="#bf7c48" stroke-width="3" stroke-linecap="round"/>
+      <rect x="29" y="63" width="34" height="14" rx="6" fill="#f88b46" stroke="#7b4226" stroke-width="3.6"/>
+      <path d="M36 68H47" stroke="#ffcd81" stroke-width="3" stroke-linecap="round"/>
+    </svg>
+  </span>
   <div id="ghost" hidden></div>
   <div id="loading"><span>Frog’s Kitchen</span><a href="cook.html">Open the original kitchen</a></div>
 </main>

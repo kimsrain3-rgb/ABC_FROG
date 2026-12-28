@@ -5,10 +5,10 @@ const actions = new Map([
 ]);
 const lengths = new Map([
   ['place',.085], ['wash',.265], ['peel',.188], ['cut',.117],
-  ['stir',.23], ['serve',.155], ['yum',.19]
+  ['stir',.23], ['serve',.155], ['yum',.19], ['hint',.44]
 ]);
 
-// Short, unpitched gestures and damped contact transients. Each is made once.
+// Short gestures and damped contact transients. Each buffer is made once.
 function kitchenSound(ctx,key) {
   const rate=ctx.sampleRate;
   const buffer=ctx.createBuffer(1,Math.ceil(lengths.get(key)*rate),rate);
@@ -33,6 +33,13 @@ function kitchenSound(ctx,key) {
     }
   }
   switch(key) {
+    case 'hint':
+      // Two gentle, identical glass taps. One buffer keeps their timing exact.
+      for(const at of [0,.20]) {
+        tap(at,.198,.074,985);
+        tap(at,.13,.025,2470);
+      }
+      break;
     case 'place':
       tap(0,.08,.117,345,-170,.28);
       break;
@@ -75,7 +82,7 @@ export function createAudio() {
     try {
       speaker=window.speechSynthesis;
       speaker?.getVoices?.();
-    } catch { /* English captions remain available. */ }
+    } catch { /* Visual cues remain available. */ }
     try {
       const Audio=window.AudioContext || window.webkitAudioContext;
       if(Audio && !ctx) ctx=new Audio();
@@ -95,15 +102,33 @@ export function createAudio() {
     if(muted) stop();
     else unlock();
   }
+  function idle() {
+    return !active && !timer && queue.length===0;
+  }
+  function clearCue() {
+    for(let i=queue.length-1;i>=0;i--) {
+      if(queue[i].cue) queue.splice(i,1);
+    }
+    // A late reminder can be interrupted. Ordinary speech and counts finish.
+    if(active?.hint) active.finish(true);
+  }
+  function cue(text,{ding=false}={}) {
+    clearCue();
+    if(muted || typeof text!=='string' || !text.trim()) return;
+    if(ding && ctx) enqueue({key:'hint',cue:true,hint:true});
+    if(speaker && window.SpeechSynthesisUtterance) {
+      enqueue({text:text.trim(),cue:true,hint:ding});
+    }
+  }
   function playNext() {
     if(active || muted || timer) return;
     let job;
     while((job=queue.shift())) {
-      if(job.important || Date.now()-job.when<1100) break;
+      if(job.cue || job.important || Date.now()-job.when<1100) break;
     }
     if(!job) return;
     active=job;
-    const finish=(abort=false)=>{
+    const finish=job.finish=(abort=false)=>{
       if(active!==job) return;
       active=null;
       clearTimeout(timer);
@@ -116,8 +141,10 @@ export function createAudio() {
         utterance.lang='en-US';
         utterance.rate=.88;
         utterance.pitch=1.06;
-        const voices=(speaker.getVoices?.() || []).filter(v=>/^en[-_]us$/i.test(v.lang));
-        const voice=voices.find(v=>v.localService) || voices[0];
+        let voices=[];
+        try { voices=speaker.getVoices?.() || [] } catch {}
+        const us=voices.filter(v=>/^en[-_]us$/i.test(v.lang));
+        const voice=us.find(v=>v.localService) || us[0] || voices.find(v=>/^en([-_]|$)/i.test(v.lang));
         if(voice) utterance.voice=voice;
         utterance.onend=utterance.onerror=()=>finish();
         job.cancel=()=>{
@@ -132,7 +159,7 @@ export function createAudio() {
         const source=ctx.createBufferSource();
         source.buffer=buffers.get(job.key);
         source.connect(ctx.destination);
-        source.onended=()=>{source.disconnect();finish()};
+        source.onended=()=>{try { source.disconnect() } catch {} finish()};
         job.cancel=()=>{
           source.onended=null;
           try { source.stop();source.disconnect() } catch {}
@@ -147,10 +174,11 @@ export function createAudio() {
     if(job.text && job.text===(queue.at(-1) || active)?.text) return;
     if(job.important) {
       for(let i=queue.length-1;i>=0;i--) {
-        if(queue[i].text && !queue[i].important) queue.splice(i,1);
+        if(queue[i].text && !queue[i].important && !queue[i].cue) queue.splice(i,1);
       }
     }
-    if(queue.length>=8) {
+    // clearCue bounds prompts to one alert and one sentence in addition to the queue.
+    if(!job.cue && queue.length>=8) {
       const drop=queue.findIndex(j=>!j.important);
       if(drop<0 && !job.important) return;
       queue.splice(Math.max(0,drop),1);
@@ -168,5 +196,5 @@ export function createAudio() {
   function effect(key) {
     if(!muted && ctx && lengths.has(key)) enqueue({key});
   }
-  return {unlock,say,effect,stop,mute};
+  return {unlock,say,effect,stop,mute,cue,clearCue,idle};
 }
