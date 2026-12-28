@@ -38,6 +38,12 @@ for(const [line,id] of recordings){
 }
 assert.ok(read('kitchen.html').includes('href="'+clipUrl('Wash the tomato!')+'"'));
 assert.ok(read('kitchen.html').includes('AI-generated voice'));
+const voiceVersion=new URL(clipUrl('Wash the tomato!'),root).search;
+assert.ok(voiceVersion.startsWith('?v=') && voiceVersion.length>3);
+assert.ok(read('kitchen/game.js').includes('./audio.js'+voiceVersion));
+assert.ok(read('kitchen/audio.js').includes('./recordings.js'+voiceVersion));
+assert.equal((read('kitchen.html').match(/href="kitchen\/voice\//g)||[]).length,1);
+for(const line of recordings.keys())assert.equal(new URL(clipUrl(line),root).search,voiceVersion);
 const carrot=vegetable('carrot'),onion=vegetable('onion'),tomato=vegetable('tomato');
 for(const part of ['tip','middle','base'])assert.ok(carrot.getObjectByName(part));
 assert.ok(onion.getObjectByName('skin'));

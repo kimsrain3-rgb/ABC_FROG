@@ -1,4 +1,4 @@
-import {createAudio} from './audio.js?v=recorded-1';
+import {createAudio} from './audio.js?v=playful-2';
 import {directionFor,makeGuide} from './guide.js';
 
 const $=id=>document.getElementById(id);

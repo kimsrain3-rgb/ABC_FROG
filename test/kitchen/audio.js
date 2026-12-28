@@ -1,4 +1,4 @@
-import {clipUrl} from './recordings.js';
+import {clipUrl} from './recordings.js?v=playful-2';
 
 // One lane for recorded English, speech synthesis and kitchen sounds.
 const maxClips=16, maxBytes=8*1024*1024, loadTimeout=1300;
@@ -130,7 +130,7 @@ export function createAudio() {
     try {
       const utterance=new window.SpeechSynthesisUtterance(job.text);
       utterance.lang='en-US';
-      utterance.rate=.88;
+      utterance.rate=.72;
       utterance.pitch=1.06;
       let voices=[];
       try { voices=speaker.getVoices?.() || [] } catch {}
