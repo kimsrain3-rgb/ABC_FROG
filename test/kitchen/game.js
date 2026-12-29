@@ -1,8 +1,9 @@
-import {createAudio} from './audio.js?v=chef-b-3&taste=1';
+import {createAudio} from './audio.js?v=chef-b-3&gulp=1';
 import {directionFor,makeGuide} from './guide.js?v=taste-1';
 import {makeFlatBite} from './flat-bite.js?v=taste-1';
 import {makeFlatPrep} from './flat-prep.js?v=taste-1';
-import {cupIcon,makeDrops,showWord,makeFlatCup} from './sip.js?v=taste-1';
+import {cupIcon,makeDrops,showWord,makeFlatCup} from './sip.js?v=gulp-1';
+import {drinkMs,gulpTimes,hicAt} from './drink.js?v=gulp-1';
 import {tasteTimes} from './meal.js?v=taste-1';
 import {letters} from './words.js?v=taste-1';
 
@@ -17,14 +18,14 @@ const steps=[
 ];
 const labels={tomato:'Tomato',onion:'Onion',carrot:'Carrot',peeler:'Peeler',knife:'Knife',spoon:'Spoon'};
 const nameCount=['','One','Two','Three'];
-const lengths={wash:3800,peel:4800,cut:1060,stir:965,serve:9600,place:310,fill:540,drink:2400};
+const lengths={wash:3800,peel:4800,cut:1060,stir:965,serve:9600,place:310,fill:540,drink:drinkMs};
 const initial=()=>({step:0,taps:0,food:false,tool:false,done:false,look:0,hint:false,sip:false,filled:0,drank:false});
 const preview=location.hash==='#stir';
 const menu=location.hash!=='#full'&&$('book').dataset.preview==='kitchen';
 const welcome={...initial(),food:true};
 let s=initial(),anim='',elapsed=0,last=0,frame=0,drag=null,stage=null;
 if(preview)s.step=3;
-let motionTimer=0,fillFrom=0,fillGoal=0;
+let motionTimer=0,fillFrom=0,fillGoal=0,listenWait=0;
 let started=false,muted=false,firstDraw=false;
 const pointer=$('nudge');
 const steam=$('steamWord');
@@ -196,7 +197,7 @@ function feedback(text){
 }
 function start(kind){
  coach.clear();audio.clearWord();
- anim=kind;elapsed=0;last=performance.now();
+ anim=kind;elapsed=0;listenWait=0;last=performance.now();
  watchMotion();
  $('action').disabled=true;$('play').disabled=true;
 }
@@ -398,10 +399,16 @@ function advance(now){
      if($('stage').hidden)drawCup?.(0,s.filled);
    }
    if(anim==='drink'){
-     const duration=lengths.drink;
-     if(before<duration*.55&&elapsed>=duration*.55)audio.effect('gulp');
-     if(before<duration*.84&&elapsed>=duration*.84){audio.effect('hic');feedback('Hic!')}
-     if($('stage').hidden)drawCup?.(Math.min(1,elapsed/duration),s.filled);
+     // After fast taps, hold the cup below the mouth for the final phonemes.
+     if(before<=1100&&elapsed>1100&&!audio.idle()&&listenWait<2800){
+       const hold=Math.min(elapsed-1100,2800-listenWait);
+       listenWait+=hold;elapsed-=hold;
+     }
+     for(let n=0;n<gulpTimes.length;n++){
+       if(crossed(gulpTimes[n]))audio.effect('gulp',n);
+     }
+     if(crossed(hicAt)){audio.effect('hic');feedback('Hic!')}
+     if($('stage').hidden)drawCup?.(Math.min(1,elapsed/drinkMs),s.filled);
    }
    if(anim==='serve'){
      for(let n=0;n<tasteTimes.length;n++){
@@ -440,7 +447,7 @@ document.addEventListener('visibilitychange',()=>document.hidden?pause():resume(
 window.addEventListener('pagehide',e=>{pause();if(!e.persisted)stage?.cleanup()});
 window.addEventListener('pageshow',()=>{if(firstDraw)resume()});
 try{
- const {makeStage}=await import('./stage.js?v=glass-1');
+ const {makeStage}=await import('./stage.js?v=gulp-1');
  stage=makeStage($('stage'),fallback,()=>{$('stage').hidden=false;$('fallback').hidden=true;$('book').dataset.render='toon';if(!s.sip&&!pointer.hidden)showHint()});
  stage.render(preview?s:welcome,0,'',0);$('book').dataset.render='toon';
 }catch(error){stage?.cleanup();stage=null;console.warn('3D kitchen unavailable',error);fallback()}

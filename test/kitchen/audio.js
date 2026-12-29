@@ -68,7 +68,7 @@ const actions = new Map([
 const lengths = new Map([
   ['place',.085], ['wash',.265], ['peel',.188], ['cut',.117],
   ['stir',.23], ['serve',.155], ['yum',.19], ['hint',.44],
-  ['drop',.094], ['gulp',.232], ['hic',.156]
+  ['drop',.094], ['gulp',.332], ['hic',.156]
 ]);
 
 // Short gestures and damped contact transients. Each buffer is made once.
@@ -149,9 +149,19 @@ function kitchenSound(ctx,key) {
       tap(.004,.055,.036,1320,2710);
       break;
     case 'gulp':
-      rub(.008,.174,.119,.16);
-      bubble(0,.107,243,-123,.119,.18);
-      bubble(.09,.138,281,631,.101);
+      // Draw in water, swallow, then let one small air bubble escape.
+      // The short upper harmonics keep the low swallow audible on a phone.
+      rub(0,.149,.124,.19);
+      tap(.022,.059,.104,566,-195,.58);
+      bubble(.022,.047,386,-188,.056,.38);
+      bubble(.043,.074,215,-117,.128,.61);
+      rub(.077,.087,.114,.34);
+      tap(.148,.039,.128,752,-270,.29);
+      tap(.159,.055,.114,412,-184,.45);
+      bubble(.171,.076,148,173,.155,.68);
+      bubble(.219,.036,397,139,.058,.24);
+      tap(.252,.057,.11,333,-180,.56);
+      rub(.194,.131,.097,.22);
       break;
     case 'hic':
       rub(0,.048,.054,.53);
@@ -253,6 +263,7 @@ export function createAudio() {
   function playBuffer(job,buffer) {
     const source=ctx.createBufferSource();
     source.buffer=buffer;
+    if(job.rate && source.playbackRate)source.playbackRate.value=job.rate;
     const range=job.range;
     const start=range?.[0]||0;
     const duration=Math.min(buffer.duration,range?.[1]??buffer.duration)-start;
@@ -277,7 +288,7 @@ export function createAudio() {
       try { source.stop() } catch {}
       disconnect();
     };
-    timer=setTimeout(()=>job.finish(true),duration*1000+350);
+    timer=setTimeout(()=>job.finish(true),duration*1000/(job.rate||1)+350);
     source.start(0,start,duration);
   }
   function remember(text,buffer){
@@ -350,6 +361,7 @@ export function createAudio() {
         if(job.url)void playClip(job);
         else speak(job);
       } else {
+        if(job.key==='gulp')music?.duck(true);
         if(!buffers.has(job.key)) buffers.set(job.key,kitchenSound(ctx,job.key));
         playBuffer(job,buffers.get(job.key));
       }
@@ -384,8 +396,16 @@ export function createAudio() {
     const text=original || actions.get(key) || key.trim();
     if(text) enqueue({text,important:Boolean(original)});
   }
-  function effect(key) {
+  function effect(key,index=0) {
     if(muted || !ctx || !lengths.has(key))return;
+    if(key==='gulp'){
+      if(globalThis.document?.hidden)return;
+      // The animation already waited for the letters. Don't replay a stalled
+      // download over the next swallow, or play sounds after the cup is down.
+      if(index===0 && !idle())stop({keepMusic:true});
+      enqueue({key,rate:[1,.94,1.055][index]||1});
+      return;
+    }
     if(key==='drop'){
       const previous=queue.findIndex(job=>job.key==='drop');
       if(previous!==-1)queue.splice(previous,1);

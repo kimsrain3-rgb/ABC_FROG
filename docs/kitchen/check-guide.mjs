@@ -130,7 +130,7 @@ try {
   class ClipAudio extends MockAudio { async decodeAudioData(data){return clip(data)} }
 
   // Model the music element separately from the short, decoded voice clips.
-  const tracks=[],levels=[];
+  const tracks=[],levels=[],rates=[];
   class Track {
     paused=true; plays=0; volume=1;
     constructor(src){this.src=src;tracks.push(this)}
@@ -139,6 +139,14 @@ try {
   }
   class MusicContext extends ClipAudio {
     get currentTime(){return now/1000}
+    createBufferSource(){
+      const source=super.createBufferSource(),start=source.start;
+      source.playbackRate={value:1};
+      source.start=function(...args){
+        rates.push(this.playbackRate.value);start.apply(this,args);
+      };
+      return source;
+    }
     createMediaElementSource(track){
       return {connect(node){track.level=node.gain;return node}};
     }
@@ -184,6 +192,34 @@ try {
   finally { delete globalThis.document }
   kitchen.unlock();assert.ok(!bgm.paused);
   assert.equal(tracks.length,1,'reuse one loop on replay and resume');
+
+  // A phone can still be waiting for a phonics clip after the grace period.
+  let releaseSip,sipSignal;
+  globalThis.fetch=(url,{signal})=>new Promise(resolve=>{
+    sipSignal=signal;releaseSip=()=>resolve(response(url));
+  });
+  kitchen.phonic('p',true);kitchen.phonic('sip',true);
+  rates.length=events.length=0;
+  for(let i=0;i<3;i++){
+    kitchen.effect('gulp',i);
+    assert.equal(events.length,i+1,'swallow starts on its animation frame');
+    assert.ok(!bgm.paused && bgm.level.value<normal);
+    if(!i){assert.ok(sipSignal.aborted);releaseSip()}
+    await settle();
+    assert.ok(kitchen.idle() && bgm.level.value===normal);
+  }
+  assert.equal(new Set(rates).size,3,'vary each swallow slightly');
+  assert.ok(rates.every(rate=>rate>=.9 && rate<=1.1));
+  assert.equal(new Set(events).size,1,'reuse a single generated buffer');
+  const gulp=events[0].samples;
+  assert.ok(gulp.every(x=>Math.abs(x)<.5) && gulp.some(x=>x>.1));
+  assert.ok(Math.abs(gulp[0])+Math.abs(gulp.at(-1))<.001);
+  events.length=0;
+  kitchen.effect('gulp',1);kitchen.mute(true);kitchen.effect('gulp',2);
+  assert.ok(kitchen.idle() && !timers.size);
+  kitchen.mute(false);await settle();assert.equal(events.length,1);
+  kitchen.effect('gulp',0);kitchen.stop({keepMusic:true});
+  assert.ok(!timers.size && kitchen.idle() && !bgm.paused);
   kitchen.stop();
 
   // Without a media source node, use the element's own volume control.
@@ -329,4 +365,4 @@ try {
   globalThis.fetch=original.fetch;
   Date.now=original.now;delete globalThis.window;delete globalThis.CookVoice;
 }
-console.log('PASS: 14 targets, 27 lines, 11 word cues, phonics, sip, cache, counts, cancellation, fallback, silence, music ducking and resume');
+console.log('PASS: 14 targets, 27 lines, 11 word cues, phonics, sip, three gulps, cache, counts, cancellation, fallback, silence, music ducking and resume');

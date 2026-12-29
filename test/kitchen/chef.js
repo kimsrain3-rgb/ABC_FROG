@@ -1,5 +1,6 @@
 import * as T from './three.module.min.js';
 import {mealAt} from './meal.js?v=taste-1';
+import {drinkAt} from './drink.js?v=gulp-1';
 
 // The character faces +Z. The parent places it at the back edge of the worktop.
 // Each rigid part shares up to three indexed batches: clay, painted details and ink.
@@ -221,14 +222,15 @@ export function createChef() {
     const meal=mode==='eat'?mealAt(progress):null;
     const p=meal?meal.p:clamp(progress), bounce=sin(PI*p);
     const yum=mode==='yum',drinking=mode==='drink',eating=mode==='eat'||drinking;
-    const taste=meal?meal.savour:drinking?smooth((p-.41)/.085):0;
-    const cheer=yum?1:mode==='happy'?bounce:drinking?smooth((p-.9)/.1):meal?.index===2?smooth((p-.88)/.12):0;
-    const chew=meal?.chew||0;
-    const bite=drinking?.48*smooth((p-.27)/.11)*(1-smooth((p-.58)/.1)):
+    const drink=drinking?drinkAt(p):null;
+    const taste=meal?.savour||drink?.close||0;
+    const cheer=yum?1:mode==='happy'?bounce:drinking?drink.cheer:meal?.index===2?smooth((p-.88)/.12):0;
+    const chew=meal?.chew||0,puff=drink?.puff||chew;
+    const bite=drinking?drink.bite:
       eating?smooth((p-.41)/.17)*(1-smooth((p-.63)/.095)):0;
     const watching=eating?smooth(progress/(drinking?.19:.09))*(1-taste):0;
-    const hiccup=drinking?sin(PI*clamp((p-.82)/.105)):0;
-    const gulp=drinking?smooth((p-.42)/.15)*(1-smooth((p-.62)/.12)):
+    const hiccup=drink?.hiccup||0;
+    const gulp=drinking?drink.gulp:
       eating?sin(PI*clamp((p-.70)/.14)):0;
     const lean=eating?smooth(progress/.2)*(1-smooth((progress-.8)/.2)):0;
     const sway=sin(time*2.76);
@@ -238,12 +240,12 @@ export function createChef() {
     head.position.z=.56*lean;
     head.position.y=breath+.049*cheer-.124*bite-.076*watching+.103*gulp+.022*cheer*sin(time*7.4)+.145*hiccup;
     head.rotation.set(.046+.097*watching-.096*gulp,.075*gaze+.021*sin(time*1.42),.022*sway+.064*cheer-.042*watching);
-    head.scale.x=1+.047*chew;
+    head.scale.x=1+.047*puff;
     head.position.y-=.054*chew;
     head.rotation.z+=chew*(meal?.index===1?-.092:.092);
     for(const patch of cheeks){
-      patch.scale.setScalar(1+.28*chew);
-      patch.position.y=-.252+.041*chew;
+      patch.scale.setScalar(1+.28*puff);
+      patch.position.y=-.252+.041*puff;
     }
     body.scale.y=1-.016*sin(time*2.96);
     hat.rotation.z=.085+.035*sway+.067*cheer-.18*hiccup;

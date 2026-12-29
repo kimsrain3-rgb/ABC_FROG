@@ -1,11 +1,8 @@
 import * as T from './three.module.min.js';
 import {sculpt} from './soup.js?v=taste-1';
+import {drinkAt} from './drink.js?v=gulp-1';
 
 const white=0xfffbea,aqua=0x60cfea;
-function ease(p,a,b){
-  const t=Math.max(0,Math.min(1,(p-a)/(b-a)));
-  return t*t*(3-2*t);
-}
 
 export function makeCup(scene,chef,table){
   const group=new T.Group();
@@ -48,10 +45,12 @@ export function makeCup(scene,chef,table){
     water.visible=height>.025;
     if(!water.visible||height===lastHeight&&slope===lastSlope)return;
     lastHeight=height;lastSlope=slope;
-    // Shear only the top ring as the cup tips. The floor stays put.
+    // When the front runs dry, the last sip pools against the back wall.
+    const rise=1.141*slope;
+    const center=height<rise?2*Math.sqrt(height*rise)-rise:height;
     for(const {pos,rest} of surfaces){
       for(let j=1;j<rest.length;j+=3)if(rest[j]>.5){
-        pos.array[j]=height+rest[j]-1+rest[j+1]*slope;
+        pos.array[j]=Math.max(0,center+rest[j]-1-rest[j+1]*slope);
       }
       pos.needsUpdate=true;
     }
@@ -60,18 +59,15 @@ export function makeCup(scene,chef,table){
   const lip=new T.Vector3(),seat=new T.Vector3(),target=new T.Vector3();
   const rim=new T.Vector3(),grip=new T.Vector3();
   function pose(p,filled,time,reduced){
-    const hold=ease(p,0,.135)*(1-ease(p,.844,.98));
-    const lift=ease(p,.136,.421)*(1-ease(p,.65,.842));
-    const tip=ease(p,.413,.572)*(1-ease(p,.631,.728));
-    const swallow=ease(p,.488,.645);
-    const h=Math.max(0,Math.min(3,filled||0))*.585*(1-swallow);
-    const slope=Math.min(h*.69,(2.005-h)*.77,.64*tip);
-    fill(h,-slope);
+    const {index,hold,lift,tip,swallowed}=drinkAt(p);
+    const h=Math.max(0,Math.min(3,filled||0)-swallowed)*.585;
+    const tilt=.412-.262*lift-(.41+.295*index)*tip;
+    fill(h,Math.min((2.035-h)/1.16,Math.max(0,-Math.tan(tilt))));
 
     group.visible=true;
     const scale=table.scale.x*(1.17-.385*lift);
     group.scale.setScalar(scale);
-    group.rotation.set(.412-.262*lift-.443*tip,0,-.061*tip,'ZXY');
+    group.rotation.set(tilt,0,-.045*tip,'ZXY');
     table.localToWorld(seat.set(-.346,-.28,.649));
     chef.lips.getWorldPosition(lip);
     // Keep the back edge at the lip throughout the sip, even as the head nods.

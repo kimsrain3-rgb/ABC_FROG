@@ -63,9 +63,12 @@ for(const line of recordings.keys())assert.equal(new URL(clipUrl(line),root).sea
 const stageVersion=read('kitchen/game.js').match(/'\.\/stage\.js(\?v=[^']+)'/)?.[1];
 const sharedVersion=kitchen.match(/href="kitchen\/book\.css(\?v=[^"]+)"/)?.[1];
 assert.ok(stageVersion && sharedVersion);
-assert.ok(read('kitchen/stage.js').includes('./cup.js'+stageVersion));
-for(const module of ['guide','sip','meal','words','flat-prep','flat-bite'])assert.ok(read('kitchen/game.js').includes('./'+module+'.js'+sharedVersion));
-for(const module of ['bite','chef','soup','prep','vegetables'])assert.ok(read('kitchen/stage.js').includes('./'+module+'.js'+sharedVersion));
+for(const module of ['game','chef','cup','sip'])assert.ok(read('kitchen/'+module+'.js').includes('./drink.js'+stageVersion));
+for(const module of ['cup','chef'])assert.ok(read('kitchen/stage.js').includes('./'+module+'.js'+stageVersion));
+assert.ok(read('kitchen/game.js').includes('./sip.js'+stageVersion));
+assert.ok(read('kitchen/game.js').includes('./audio.js'+voiceVersion+'&gulp=1'));
+for(const module of ['guide','meal','words','flat-prep','flat-bite'])assert.ok(read('kitchen/game.js').includes('./'+module+'.js'+sharedVersion));
+for(const module of ['bite','soup','prep','vegetables'])assert.ok(read('kitchen/stage.js').includes('./'+module+'.js'+sharedVersion));
 for(const module of ['cup','bite'])assert.ok(read('kitchen/'+module+'.js').includes('./soup.js'+sharedVersion));
 const carrot=vegetable('carrot'),onion=vegetable('onion'),tomato=vegetable('tomato');
 for(const part of ['tip','middle','base'])assert.ok(carrot.getObjectByName(part));

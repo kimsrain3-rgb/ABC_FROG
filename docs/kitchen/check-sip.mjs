@@ -1,6 +1,9 @@
 // Exercise the letter board without a browser or sound device.
 import assert from 'node:assert/strict';
-import {makeDrops,mixDrops,showWord} from '../../test/kitchen/sip.js';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {drinkMs,gulpTimes} from '../../test/kitchen/drink.js';
+import {cupIcon,makeDrops,makeFlatCup,mixDrops,showWord} from '../../test/kitchen/sip.js';
 
 for(const value of [0,.25,.5,.75,.999]){
   const order=mixDrops('',()=>value);
@@ -52,4 +55,39 @@ showWord(label,'stir',true);
 assert.equal(label.className,'drift');
 assert.equal(label.innerHTML,'<b>s</b><span>tir</span>');
 showWord(label,'');assert.ok(label.hidden&&!label.innerHTML);
-console.log('PASS: steam, shuffled drops, hints, wrong taps, completion and replay');
+
+// Exercise the SVG fallback with the real frog art and the same clock as WebGL.
+const art=readFileSync(new URL('../../test/cook-art.js',import.meta.url),'utf8');
+globalThis.CookArt=runInNewContext(art+'\nCookArt');
+assert.match(cupIcon(),/#ff7454/,'keep the heart on the menu cup');
+assert.doesNotMatch(cupIcon(true),/#ff7454/,'clear drinking cup');
+const chef={style:{}},water={style:{}},surface={setAttribute(k,v){this[k]=v}};
+const glass={
+  style:{setProperty(k,v){this[k]=v}},
+  querySelector:key=>({'.level':surface,'.water':water})[key]
+};
+const flat={querySelector:key=>({'.glass':glass,'.chef':chef})[key]};
+const draw=makeFlatCup(flat);
+function progress(ms,filled=3){
+  draw(ms/drinkMs,filled);
+  for(const value of [glass.style.transform,chef.style.transform,surface.transform])
+    assert.doesNotMatch(value,/NaN|undefined|Infinity/);
+  return glass.style['--level']*3;
+}
+for(const level of [0,.5,1,2,3])assert.equal(progress(0,level),level);
+for(const [i,at] of gulpTimes.entries()){
+  assert.equal(progress(at-200),3-i);
+  assert.ok(Math.abs(progress(at+200)-(2.5-i))<1e-6);
+  assert.match(chef.innerHTML,/M31 41q/,'smiling eyes while sipping');
+  assert.match(glass.style.transform,/rotate\(-[1-9]/,'tilted while swallowing');
+  assert.equal(progress(at+480),2-i);
+  assert.equal(progress(at+800),2-i,'stable level between sips');
+  assert.match(glass.style.transform,/rotate\(0deg\)/,'upright between sips');
+  if(i<2)assert.equal(chef.innerHTML,CookArt.frog(false),'eyes reopen');
+}
+assert.equal(progress(drinkMs),0);
+assert.equal(water.style.opacity,0);
+assert.equal(progress(0,0),0);
+assert.equal(chef.innerHTML,CookArt.frog(false));
+assert.equal(progress(0,3),3);
+console.log('PASS: steam, shuffled drops, hints, wrong taps, completion, three SVG sips and replay');

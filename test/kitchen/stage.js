@@ -1,10 +1,10 @@
 import * as T from './three.module.min.js';
-import {createChef} from './chef.js?v=taste-1';
+import {createChef} from './chef.js?v=gulp-1';
 import {vegetable} from './vegetables.js?v=taste-1';
 import {makeWash,makePeel} from './prep.js?v=taste-1';
 import {makeSoup} from './soup.js?v=taste-1';
 import {makeBite} from './bite.js?v=taste-1';
-import {makeCup} from './cup.js?v=glass-1';
+import {makeCup} from './cup.js?v=gulp-1';
 
 const PI=Math.PI, tau=PI*2, sin=Math.sin, cos=Math.cos;
 const clamp=x=>Math.max(0,Math.min(1,x));
