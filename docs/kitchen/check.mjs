@@ -16,6 +16,11 @@ for(const base of ['https://abcfrog.kr/test/','https://kimsrain3-rgb.github.io/A
 }
 for(const icon of manifest.icons)assert.ok(existsSync(new URL(icon.src,root)));
 assert.match(read('index.html'),/location\.replace\('kitchen\.html\?b=/);
+// A phone launches through /test/ without the PC demo's #stir fragment.
+const kitchen=read('kitchen.html');
+assert.match(kitchen,/<main id="book"[^>]*data-preview="stir"/);
+assert.match(kitchen,/id="sipPreview"[^>]*aria-label="Play Sip"/);
+assert.match(kitchen,/import\('\.\/kitchen\/game\.js\?b='\+Date\.now\(\)\)/);
 for(const file of ['kitchen.html','cook.html','cook.js','cook.css','cook-voice.js','cook-art.js']){
  assert.ok(read(file).length>100);
 }

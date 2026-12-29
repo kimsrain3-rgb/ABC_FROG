@@ -53,7 +53,6 @@ const __PHONICS_MAP__=${JSON.stringify(sounds)};
 const __MUSIC_URL__=${JSON.stringify(music)};
 </script>
 <script type="text/plain" id="licenses">${licenses}</script>`)
-  .replace('<main id="book"','<main id="book" data-preview="stir"')
   .replace('<a href="cook.html">Open the original kitchen</a>','<a href="#" onclick="location.reload();return false">Try again</a>')
   .replace(/<script src="(cook-(?:art|voice)\.js)"><\/script>/g,
     (_,file)=>'<script>\n'+read(file).replace(/<\/script/gi,'<\\/script')+'\n</script>')
