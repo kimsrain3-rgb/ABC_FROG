@@ -1,7 +1,7 @@
 import * as T from './three.module.min.js';
 import {sculpt} from './soup.js?v=taste-1';
 
-const ink=0x57352a,white=0xfffbea,aqua=0x60cfea;
+const white=0xfffbea,aqua=0x60cfea;
 function ease(p,a,b){
   const t=Math.max(0,Math.min(1,(p-a)/(b-a)));
   return t*t*(3-2*t);
@@ -13,7 +13,7 @@ export function makeCup(scene,chef,table){
   // Paint the far wall and just the edges of the near wall so the water
   // stays legible even on devices without transparent glass shaders.
   const glass=new T.MeshBasicMaterial({vertexColors:true,side:T.BackSide});
-  sculpt(group,'Sky glass',({shape,lathe,band,tube,oval,dab})=>{
+  sculpt(group,'Sky glass',({shape,lathe,band,tube,dab})=>{
     const amber=[[1.1,1.91,0],[1.72,1.91,0],[2.02,1.58,0],[1.98,1.11,0],[1.62,.72,0],[1.11,.69,0]];
     tube(amber,.183,0xff9a38,.042);
     tube([[1.24,1.994,.137],[1.72,1.992,.143],[1.952,1.79,.146]],.045,0xffdc86);
@@ -30,17 +30,6 @@ export function makeCup(scene,chef,table){
     tube([[-.83,2.033,.891],[-.83,1.846,.891],[-.83,1.55,.891]],.08,white);
     dab([-.83,1.268,.89],[.068,.087,.067],white);
     dab([.779,.886,.938],[.061,.114,.063],white);
-
-    // A little froggy stamp on the front of the cup.
-    oval([0,1.126,1.19],[.578,.365,.103],0xb5e75a,.034);
-    for(const s of [-1,1]){
-      oval([s*.317,1.393,1.175],[.21,.207,.102],0xb5e75a,.031);
-      dab([s*.317,1.405,1.282],[.128,.125,.037],white);
-      dab([s*.311,1.389,1.316],[.076,.085,.031],ink);
-      dab([s*.311-.017,1.43,1.344],[.026,.026,.008],white);
-      dab([s*.367,1.12,1.282],[.101,.071,.028],0xff8368);
-    }
-    tube([[-.181,1.123,1.297],[0,1.052,1.304],[.181,1.123,1.297]],.028,ink);
   });
   const water=sculpt(group,'Water',({lathe,dab,band,tube})=>{
     lathe([[1.141,0],[1.141,1],[0,1]],0x41b8fc);

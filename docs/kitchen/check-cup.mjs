@@ -7,6 +7,17 @@ import {makeCup} from '../../test/kitchen/cup.js';
 const scene=new Scene(),table=new Group(),chef=createChef();
 scene.add(table,chef.group);
 const cup=makeCup(scene,chef,table),water=cup.group.getObjectByName('Water');
+// Leave the middle of the near wall clear as the water rises and falls.
+const glass=cup.group.getObjectByName('Sky glass');
+assert.ok(glass.children.length);
+glass.traverse(o=>{
+  if(!o.isMesh)return;
+  const v=o.geometry.attributes.position;
+  for(let i=0;i<v.count;i++){
+    const front=Math.abs(v.getX(i))<.64 && v.getY(i)>.55 && v.getY(i)<1.9 && v.getZ(i)>.95;
+    assert.ok(!front,'Keep the front of the water glass free of decorations');
+  }
+});
 const hands=chef.group.children.filter(o=>o.name==='Three little fingers');
 const nodes=new Set(),geometry=new Set();
 scene.traverse(o=>{nodes.add(o);if(o.isMesh)geometry.add(o.geometry)});

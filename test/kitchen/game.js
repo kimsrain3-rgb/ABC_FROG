@@ -440,7 +440,7 @@ document.addEventListener('visibilitychange',()=>document.hidden?pause():resume(
 window.addEventListener('pagehide',e=>{pause();if(!e.persisted)stage?.cleanup()});
 window.addEventListener('pageshow',()=>{if(firstDraw)resume()});
 try{
- const {makeStage}=await import('./stage.js?v=taste-1');
+ const {makeStage}=await import('./stage.js?v=glass-1');
  stage=makeStage($('stage'),fallback,()=>{$('stage').hidden=false;$('fallback').hidden=true;$('book').dataset.render='toon';if(!s.sip&&!pointer.hidden)showHint()});
  stage.render(preview?s:welcome,0,'',0);$('book').dataset.render='toon';
 }catch(error){stage?.cleanup();stage=null;console.warn('3D kitchen unavailable',error);fallback()}
