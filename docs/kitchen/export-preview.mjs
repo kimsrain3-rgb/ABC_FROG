@@ -35,7 +35,7 @@ function include(file){
 const entry=include('game.js');
 const clips=Object.fromEntries([...recordings.values()].map(id=>[id,asset('kitchen/voice/'+id+'.mp3')]));
 const sounds={sip:asset('../assets/phonics/sounds/word_sip.mp3')};
-for(const letter of 'sipt')sounds[letter]=asset('../assets/phonics/sounds/phoneme_'+letter+'.mp3');
+for(const letter of 'siptcn')sounds[letter]=asset('../assets/phonics/sounds/phoneme_'+letter+'.mp3');
 const music=asset('../assets/game/sounds/bgm.mp3');
 const css=read('kitchen/book.css')
   .replaceAll('url(nunito.woff2)','url('+asset('kitchen/nunito.woff2','font/woff2')+')')
@@ -59,7 +59,7 @@ const __MUSIC_URL__=${JSON.stringify(music)};
   .replace("import('./kitchen/game.js?b='+Date.now())",`import('${entry}')`);
 
 if(!html.includes(marker)||!html.includes(`import('${entry}')`)||
-   !html.includes('data-preview="stir"')||/<script src=|<link rel="stylesheet"|url\((?:room\.svg|nunito\.woff2)\)/.test(html)){
+   !html.includes('data-preview="kitchen"')||/<script src=|<link rel="stylesheet"|url\((?:room\.svg|nunito\.woff2)\)/.test(html)){
   throw Error('Kitchen template changed. Check offline asset paths before exporting.');
 }
 writeFileSync(out,html);

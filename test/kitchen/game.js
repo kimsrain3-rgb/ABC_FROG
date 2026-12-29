@@ -1,7 +1,10 @@
-import {createAudio} from './audio.js?v=chef-b-3&sip=1';
-import {directionFor,makeGuide} from './guide.js?v=sip-1';
-import {makeFlatBite} from './flat-bite.js?v=sip-1';
-import {cupIcon,makeDrops,showWord,makeFlatCup} from './sip.js?v=sip-1';
+import {createAudio} from './audio.js?v=chef-b-3&taste=1';
+import {directionFor,makeGuide} from './guide.js?v=taste-1';
+import {makeFlatBite} from './flat-bite.js?v=taste-1';
+import {makeFlatPrep} from './flat-prep.js?v=taste-1';
+import {cupIcon,makeDrops,showWord,makeFlatCup} from './sip.js?v=taste-1';
+import {tasteTimes} from './meal.js?v=taste-1';
+import {letters} from './words.js?v=taste-1';
 
 const $=id=>document.getElementById(id);
 const audio=createAudio();
@@ -14,15 +17,35 @@ const steps=[
 ];
 const labels={tomato:'Tomato',onion:'Onion',carrot:'Carrot',peeler:'Peeler',knife:'Knife',spoon:'Spoon'};
 const nameCount=['','One','Two','Three'];
-const lengths={wash:1460,peel:1210,cut:835,stir:965,serve:2800,place:310,fill:540,drink:2400};
+const lengths={wash:3800,peel:4800,cut:1060,stir:965,serve:9600,place:310,fill:540,drink:2400};
 const initial=()=>({step:0,taps:0,food:false,tool:false,done:false,look:0,hint:false,sip:false,filled:0,drank:false});
-const preview=location.hash!=='#full'&&($('book').dataset.preview==='stir'||location.hash==='#stir');
+const preview=location.hash==='#stir';
+const menu=location.hash!=='#full'&&$('book').dataset.preview==='kitchen';
+const welcome={...initial(),food:true};
 let s=initial(),anim='',elapsed=0,last=0,frame=0,drag=null,stage=null;
 if(preview)s.step=3;
 let motionTimer=0,fillFrom=0,fillGoal=0;
 let started=false,muted=false,firstDraw=false;
 const pointer=$('nudge');
 const steam=$('steamWord');
+const chip=$('listenWord'),ink=chip.querySelector('span');
+const ingredient=$('listenFood');
+ingredient.prepend(chip.firstElementChild.cloneNode(true));
+const focusWord=()=>['tomato','peeler',s.taps?'cut':'knife',s.taps?'stir':'spoon','soup'][s.step];
+function showLabel(key){
+ chip.dataset.word=key;chip.setAttribute('aria-label','Listen to '+key);
+ ink.className='';ink.innerHTML=letters(key);
+}
+function listen(key,first=true){
+ const control=chip.hidden?ingredient:chip;
+ if(!chip.hidden)showLabel(key);
+ const label=control.querySelector('span');
+ label.className='';
+ audio.word(key,phoneme=>{
+   if(control.hidden||control.dataset.word!==key)return;
+   label.className=phoneme?'phoneme':'spoken';
+ },first);
+}
 const drops=makeDrops($('slots'),$('drops'),pointer);
 const coach=makeGuide(audio,showHint,hideHint);
 const step=()=>steps[s.step];
@@ -59,10 +82,7 @@ function announce(){
  }:null);
 }
 function setLine(line){
- $('line').textContent=line;
- if(line==='Get the spoon!'){
-   $('line').innerHTML='Get the <em>s</em>poon!';
- }
+ $('line').innerHTML=letters(line);
 }
 function begin(){
  if(started)return;
@@ -96,13 +116,28 @@ function paint(){
  const line=s.sip?(s.drank?'sip!':anim==='drink'?'sip':'Listen!'):started?currentDirection().line:'Let’s cook!';
  setLine(line);
  $('say').setAttribute('aria-label',started?'Hear again. '+line:'Listen and play');
- $('prompt').textContent=s.drank?'Good job!':prompt();
+ const prep=anim==='wash'||anim==='peel',eating=anim==='serve';
+ $('prompt').textContent=s.drank?'Good job!':eating?'Time to taste!':prep?(s.step?'Peel!':'Wash!'):prompt();
  $('begin').hidden=started;
- $('sipPreview').hidden=started||!preview;
+ $('sipPreview').hidden=started||!menu;
+ $('quickStir').hidden=started||!menu||preview;
  $('spelling').hidden=!playing;
  $('cards').hidden=!started||!key;$('actionRow').hidden=!started||!!key||playing;
  $('cupChoice').hidden=!s.done||playing;
- $('cards').innerHTML=started&&key?cardKeys().map(k=>'<button class="item" data-item="'+k+'" aria-label="'+labels[k]+'">'+icon(k)+'<span>'+labels[k]+'</span></button>').join(''):'';
+ $('cards').innerHTML=started&&key?cardKeys().map(k=>'<button class="item" data-item="'+k+'" aria-label="'+labels[k]+'">'+icon(k)+'<span>'+letters(k)+'</span></button>').join(''):'';
+ chip.hidden=!started||!canAct||eating;
+ chip.disabled=muted||!!anim&&!prep;
+ ingredient.hidden=!key||!s.food;
+ if(!ingredient.hidden){
+   const food=step()[2];
+   ingredient.dataset.word=food;ingredient.setAttribute('aria-label','Listen to '+food);
+   ingredient.querySelector('span').innerHTML=letters(food);
+ }
+ if(!chip.hidden)showLabel(focusWord());
+ $('action').hidden=prep||eating;
+ $('hearts').hidden=!eating;
+ if(eating)for(const heart of $('hearts').children)heart.className='';
+ $('actionRow').classList.toggle('working',prep);
  const restartIcon='<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 11a10 10 0 1 1-1 9M7 4v8h8"/></svg>';
  const waterIcon='<svg viewBox="0 0 60 60" aria-hidden="true"><path d="M30 4Q9 28 10 39a20 18 0 1 0 40 0Q51 28 30 4Z" fill="#87e4fb" stroke="#245672" stroke-width="3"/><path d="M20 41q0 4 5 6" stroke="white" fill="none" stroke-linecap="round" stroke-width="5"/></svg>';
  $('action').innerHTML=s.done?restartIcon+'Cook again':(canAct?(s.step===0?waterIcon:icon(tool||'bowl'))+action:'');
@@ -121,9 +156,14 @@ function paint(){
  else showWord(steam,'');
  guide();if(!stage||$('stage').hidden)flat();
 }
-let drawBite=null,drawCup=null;
+let drawBite=null,drawCup=null,drawPrep=null;
 function flat(){
  const st=s.step,[,,food,tool]=step();
+ if(anim==='wash'||anim==='peel'){
+   drawPrep=makeFlatPrep($('fallback'),st);
+   drawPrep(Math.min(1,elapsed/lengths[anim]));return;
+ }
+ drawPrep=null;
  if(s.sip){
    drawBite=null;
    drawCup??=makeFlatCup($('fallback'));
@@ -139,7 +179,7 @@ function flat(){
  drawBite=null;
  const dish=['sink','board','board','pot'][st];
  $('fallback').innerHTML='<div class="chef">'+CookArt.frog(s.done)+'</div><div class="flatDish">'+icon(dish)+'</div>'+
-   (s.food?'<div class="flatVeg">'+CookArt[food](st===2?s.taps:s.taps>0)+'</div>':'')+
+   (s.food||!started&&st===0?'<div class="flatVeg">'+CookArt[food](st===2?s.taps:s.taps>0)+'</div>':'')+
    (s.tool?'<div class="flatTool">'+icon(tool)+'</div>':'');
 }
 function fallback(){
@@ -155,7 +195,7 @@ function feedback(text){
  $('pop').replaceChildren();const b=document.createElement('b');b.textContent=text;$('pop').append(b);
 }
 function start(kind){
- coach.clear();
+ coach.clear();audio.clearWord();
  anim=kind;elapsed=0;last=performance.now();
  watchMotion();
  $('action').disabled=true;$('play').disabled=true;
@@ -171,17 +211,20 @@ function place(key){
  audio.effect('place');
  // The next tool is immediately available even while the vegetable settles.
  start('place');paint();
+ if(['onion','carrot','knife','spoon'].includes(key))listen(key);
 }
 function act(){
  if(!started||s.done||anim||target())return;
  const [verb,,,,count]=step();
- s.taps++;start(verb);audio.effect(verb);
+ s.taps++;start(verb);
+ if(verb!=='peel')audio.effect(verb);
  if(count>1){const n=nameCount[s.taps];audio.say(n.toLowerCase());feedback(n+'!')}
- else if(verb!=='serve')celebrate();
  paint();
+ if(verb==='wash'||verb==='peel')listen(focusWord());
 }
 function finish(){
  clearTimeout(motionTimer);
+ audio.clearWord();
  const ended=anim;
  anim='';elapsed=0;
  if(ended==='fill'){
@@ -242,7 +285,14 @@ if(/^ko\b/i.test(navigator.language)){
 }
 const starters=document.querySelectorAll('.starter-food');
 starters[0].innerHTML=icon(preview?'spoon':'tomato');starters[1].innerHTML=icon('carrot');
-area.classList.toggle('taster',preview);
+area.classList.toggle('taster',menu);
+area.classList.toggle('recipes',menu&&!preview);
+$('quickStir').innerHTML=icon('pot')+icon('spoon');
+$('quickStir').addEventListener('click',()=>{s.step=3;begin()});
+for(const btn of [ingredient,chip])btn.addEventListener('click',()=>{
+ if(muted||btn.hidden)return;
+ audio.unlock();audio.stop({keepMusic:true});listen(btn.dataset.word);
+});
 const sipButton=cupIcon()+'<span><em>s</em>ip</span>';
 $('cupChoice').innerHTML=$('sipPreview').innerHTML=sipButton;
 $('cupChoice').addEventListener('click',playSip);
@@ -299,6 +349,8 @@ $('again').addEventListener('click',()=>{
 });
 $('sound').addEventListener('click',()=>{
  muted=!muted;audio.mute(muted);$('sound').classList.toggle('off',muted);
+ ingredient.disabled=muted;
+ chip.disabled=muted||!!anim&&!['wash','peel'].includes(anim);
  $('sound').setAttribute('aria-label',muted?'Turn sound on':'Mute sound');$('say').disabled=muted;
  if(!muted)announce();
 });
@@ -327,6 +379,19 @@ function advance(now){
  if(anim){
    const before=elapsed;
    elapsed+=Math.min(delta,140);
+   const crossed=at=>before<at&&elapsed>=at;
+   if(anim==='wash'||anim==='peel'){
+     if($('stage').hidden)drawPrep?.(Math.min(1,elapsed/lengths[anim]));
+     if(anim==='wash'){
+       if(crossed(1690))audio.effect('wash');
+       if(crossed(2290))listen('wash',false);
+     }else{
+       if(crossed(384)||crossed(1728)||crossed(3072))audio.effect('peel');
+       if(crossed(1980))listen('peel',false);
+       if(crossed(3420))listen('onion',false);
+     }
+     if(crossed(lengths[anim]-580))celebrate();
+   }
    if(anim==='fill'){
      const progress=Math.min(1,elapsed/lengths.fill);
      s.filled=progress===1?fillGoal:fillFrom+(fillGoal-fillFrom)*Math.max(0,(progress-.42)/.58);
@@ -339,21 +404,23 @@ function advance(now){
      if($('stage').hidden)drawCup?.(Math.min(1,elapsed/duration),s.filled);
    }
    if(anim==='serve'){
-     // The taste sound belongs to the sip. Crossing once avoids replaying
-     // it after a background pause, a slow frame, or an interrupted drag.
-     const sip=lengths.serve*.65;
-     if(before<sip&&elapsed>=sip)audio.effect('yum');
+     for(let n=0;n<tasteTimes.length;n++){
+       if(!crossed(tasteTimes[n]*lengths.serve))continue;
+       audio.effect('yum');$('hearts').children[n].className='full';
+       const reaction=['Mmm!','Yum!','Yummy!'][n];
+       $('line').textContent=reaction;$('say').setAttribute('aria-label',reaction);
+     }
      if($('stage').hidden)drawBite?.(Math.min(1,elapsed/lengths.serve),false);
    }
    if(elapsed>=lengths[anim]){
      if(anim==='place'){
-       anim='';elapsed=0;$('action').disabled=false;$('play').disabled=!!target();announce();
+       anim='';elapsed=0;$('action').disabled=false;chip.disabled=muted;$('play').disabled=!!target();announce();
      }else finish();
    }
  }
  if(started&&!anim&&!s.done&&!drag)coach.update(Math.min(delta,200));
  if(s.sip&&!s.drank&&!anim)drops.update(delta);
- if(stage&&!$('stage').hidden)stage.render(s,now/1000,anim,anim?elapsed/lengths[anim]:0);
+ if(stage&&!$('stage').hidden)stage.render(!started&&!preview?welcome:s,now/1000,anim,anim?elapsed/lengths[anim]:0);
  if(!firstDraw){firstDraw=true;$('loading')?.remove()}
 }
 function pause(){
@@ -373,8 +440,8 @@ document.addEventListener('visibilitychange',()=>document.hidden?pause():resume(
 window.addEventListener('pagehide',e=>{pause();if(!e.persisted)stage?.cleanup()});
 window.addEventListener('pageshow',()=>{if(firstDraw)resume()});
 try{
- const {makeStage}=await import('./stage.js?v=sip-1');
+ const {makeStage}=await import('./stage.js?v=taste-1');
  stage=makeStage($('stage'),fallback,()=>{$('stage').hidden=false;$('fallback').hidden=true;$('book').dataset.render='toon';if(!s.sip&&!pointer.hidden)showHint()});
- stage.render(s,0,'',0);$('book').dataset.render='toon';
+ stage.render(preview?s:welcome,0,'',0);$('book').dataset.render='toon';
 }catch(error){stage?.cleanup();stage=null;console.warn('3D kitchen unavailable',error);fallback()}
 paint();resume();

@@ -16,9 +16,10 @@ for(const base of ['https://abcfrog.kr/test/','https://kimsrain3-rgb.github.io/A
 }
 for(const icon of manifest.icons)assert.ok(existsSync(new URL(icon.src,root)));
 assert.match(read('index.html'),/location\.replace\('kitchen\.html\?b=/);
-// A phone launches through /test/ without the PC demo's #stir fragment.
+// The normal phone launch starts with a tomato, with two optional shortcuts.
 const kitchen=read('kitchen.html');
-assert.match(kitchen,/<main id="book"[^>]*data-preview="stir"/);
+assert.match(kitchen,/<main id="book"[^>]*data-preview="kitchen"/);
+assert.match(kitchen,/id="quickStir"/);
 assert.match(kitchen,/id="sipPreview"[^>]*aria-label="Play Sip"/);
 assert.match(kitchen,/import\('\.\/kitchen\/game\.js\?b='\+Date\.now\(\)\)/);
 for(const file of ['kitchen.html','cook.html','cook.js','cook.css','cook-voice.js','cook-art.js']){
@@ -62,8 +63,9 @@ for(const line of recordings.keys())assert.equal(new URL(clipUrl(line),root).sea
 const stageVersion=read('kitchen/game.js').match(/'\.\/stage\.js(\?v=[^']+)'/)?.[1];
 assert.ok(stageVersion);
 assert.ok(read('kitchen/game.js').includes('./flat-bite.js'+stageVersion));
-for(const module of ['guide','sip'])assert.ok(read('kitchen/game.js').includes('./'+module+'.js'+stageVersion));
-for(const module of ['bite','chef','soup','cup'])assert.ok(read('kitchen/stage.js').includes('./'+module+'.js'+stageVersion));
+for(const module of ['guide','sip','meal','words','flat-prep'])assert.ok(read('kitchen/game.js').includes('./'+module+'.js'+stageVersion));
+for(const module of ['bite','chef','soup','cup','prep','vegetables'])assert.ok(read('kitchen/stage.js').includes('./'+module+'.js'+stageVersion));
+assert.ok(kitchen.includes('book.css'+stageVersion));
 assert.ok(read('kitchen/cup.js').includes('./soup.js'+stageVersion));
 assert.ok(read('kitchen/bite.js').includes('./soup.js'+stageVersion));
 const carrot=vegetable('carrot'),onion=vegetable('onion'),tomato=vegetable('tomato');
@@ -136,13 +138,13 @@ for(const aspect of [1.35,1.71])for(const reduced of [false,true]){
  }
  frame(0);assert.ok(broth.visible && greens.visible && !food.visible);
  const rest=world(cup);
- frame(.26);
+ frame(.26/3);
  const dip=bowl.group.worldToLocal(world(cup));
  assert.ok(Math.hypot(dip.x,dip.z)<1 && dip.y<1.75 && !food.visible,'dip into soup');
- const loaded=frame(.34);assert.ok(food.visible);
- const raised=frame(.48);assert.ok(food.visible && raised<loaded);
- const sip=frame(.60);assert.ok(food.visible && sip<raised && sip<.75*size);
- frame(.69);assert.ok(!food.visible);
+ const loaded=frame(.34/3);assert.ok(food.visible);
+ const raised=frame(.48/3);assert.ok(food.visible && raised<loaded);
+ const sip=frame(.60/3);assert.ok(food.visible && sip<raised && sip<.75*size);
+ frame(.69/3);assert.ok(!food.visible);
  for(let i=0;i<=100;i++)frame(i/100);
  frame(1);assert.ok(!broth.visible && !greens.visible && !food.visible);
  frame(0);assert.ok(broth.visible && greens.visible && !food.visible && world(cup).distanceTo(rest)<1e-5);

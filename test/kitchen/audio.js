@@ -1,4 +1,5 @@
 import {clipUrl} from './recordings.js?v=chef-b-3';
+import {words,sounds} from './words.js?v=taste-1';
 
 // Match the main game's cached asset. The test page is one directory deeper.
 const musicUrl=typeof __MUSIC_URL__!=='undefined'?__MUSIC_URL__:'../assets/game/sounds/bgm.mp3?v=20260827';
@@ -252,15 +253,32 @@ export function createAudio() {
   function playBuffer(job,buffer) {
     const source=ctx.createBufferSource();
     source.buffer=buffer;
-    source.connect(ctx.destination);
-    source.onended=()=>{try { source.disconnect() } catch {} job.finish()};
+    const range=job.range;
+    const start=range?.[0]||0;
+    const duration=Math.min(buffer.duration,range?.[1]??buffer.duration)-start;
+    if(duration<.025){job.finish();return}
+    let g;
+    if(range&&ctx.createGain){
+      g=ctx.createGain();
+      const at=ctx.currentTime,level=job.phonic ? .68 : 1;
+      // Tiny fades keep word boundaries free of clicks.
+      if(g.gain.linearRampToValueAtTime){
+        g.gain.setValueAtTime(0,at);
+        g.gain.linearRampToValueAtTime(level,at+.008);
+        g.gain.setValueAtTime(level,at+duration-.012);
+        g.gain.linearRampToValueAtTime(0,at+duration);
+      }
+      source.connect(g);g.connect(ctx.destination);
+    }else source.connect(ctx.destination);
+    const disconnect=()=>{try { source.disconnect();g?.disconnect() } catch {}};
+    source.onended=()=>{disconnect();job.finish()};
     job.cancel=()=>{
       source.onended=null;
       try { source.stop() } catch {}
-      try { source.disconnect() } catch {}
+      disconnect();
     };
-    timer=setTimeout(()=>job.finish(true),buffer.duration*1000+350);
-    source.start();
+    timer=setTimeout(()=>job.finish(true),duration*1000+350);
+    source.start(0,start,duration);
   }
   function remember(text,buffer){
     const bytes=buffer.length*buffer.numberOfChannels*4;
@@ -284,7 +302,7 @@ export function createAudio() {
       clearTimeout(timer);
       job.cancel?.();
       // Synthesizers say a letter name rather than the recorded phoneme.
-      if(job.phonic)job.finish();
+      if(job.phonic||job.range)job.finish();
       else speak(job);
     }
     try {
@@ -314,7 +332,7 @@ export function createAudio() {
     if(active || muted || timer) return;
     let job;
     while((job=queue.shift())) {
-      if(job.cue || job.important || job.phonic || Date.now()-job.when<1100) break;
+      if(job.cue || job.important || job.phonic || job.range || Date.now()-job.when<1100) break;
     }
     if(!job) { music?.duck(false); return; }
     active=job;
@@ -340,10 +358,11 @@ export function createAudio() {
   function enqueue(job) {
     if(job.text){
       if(ctx?.decodeAudioData && typeof fetch==='function')job.url=job.phonic?phonicUrl(job.text):clipUrl(job.text);
-      if(!job.url && (job.phonic || !canSpeak()))return;
+      if(!job.url && (job.range || job.phonic || !canSpeak()))return;
     }
     // Skip stale gestures first. Keep the spoken counts and the next instruction.
-    if(job.text && job.text===(queue.at(-1) || active)?.text) return;
+    const prior=queue.at(-1)||active;
+    if(job.text && !job.range && !prior?.range && job.text===prior?.text) return;
     if(job.important) {
       for(let i=queue.length-1;i>=0;i--) {
         if(queue[i].text && !queue[i].important && !queue[i].cue) queue.splice(i,1);
@@ -383,5 +402,16 @@ export function createAudio() {
     }
     enqueue({text:key,phonic:true,accepted});
   }
-  return {unlock,say,effect,phonic,stop,mute,cue,clearCue,idle};
+  function clearWord(){
+    for(let i=queue.length-1;i>=0;i--)if(queue[i].range)queue.splice(i,1);
+    if(active?.range)active.finish(true);
+  }
+  function word(key,highlight,first=true){
+    if(muted || !Object.prototype.hasOwnProperty.call(words,key))return;
+    clearWord();
+    const [text,from,to,sound]=words[key];
+    if(first&&sound)enqueue({text:sound,range:sounds[sound],phonic:true,onStart:()=>highlight(true)});
+    enqueue({text,range:[from,to],onStart:()=>highlight(false)});
+  }
+  return {unlock,say,effect,phonic,stop,mute,cue,clearCue,idle,word,clearWord};
 }

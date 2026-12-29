@@ -4,6 +4,7 @@ import {statSync} from 'node:fs';
 import {makeGuide,directionFor} from '../../test/kitchen/guide.js';
 import {createAudio} from '../../test/kitchen/audio.js';
 import {clipUrl} from '../../test/kitchen/recordings.js';
+import {words,sounds,letters} from '../../test/kitchen/words.js';
 
 // Six choices and eight actions, including the final bowl.
 const recipe=[
@@ -227,6 +228,40 @@ try {
   assert.equal(starts.length,1);
   events.length=0;
   const path=key=>'../assets/phonics/sounds/'+(key==='sip'?'word_sip':'phoneme_'+key)+'.mp3';
+  assert.equal(letters('knife'),'<i class="quiet">k</i><em>n</em>ife');
+  assert.equal(letters('onion'),'onion');
+  assert.equal(words.knife[3],'n');
+  const samplesPlayed=[];
+  class WordAudio extends ClipAudio {
+    async decodeAudioData(data){return {...clip(data),duration:2}}
+    createBufferSource(){
+      const source=super.createBufferSource(),play=source.start;
+      source.start=function(when,offset,duration){
+        samplesPlayed.push([this.buffer.url,offset,+(offset+duration).toFixed(3)]);
+        play.call(this);
+      };
+      return source;
+    }
+  }
+  window={...phone,AudioContext:WordAudio};
+  const lesson=createAudio();lesson.unlock();
+  for(const [key,[line,from,to,sound]] of Object.entries(words)){
+    const lit=[];
+    lesson.word(key,part=>lit.push(part));await settle();
+    assert.deepEqual(lit,sound?[true,false]:[false],key);
+    if(sound){
+      assert.ok(statSync(new URL('../../test/'+path(sound),import.meta.url)).size>3000);
+      assert.deepEqual(samplesPlayed.shift(),[path(sound),...sounds[sound]]);
+    }
+    assert.deepEqual(samplesPlayed.shift(),[clipUrl(line),from,to]);
+  }
+  // The cached /n/ starts synchronously. A new action must cancel the rest.
+  lesson.word('knife',()=>{});lesson.clearWord();await settle();
+  assert.deepEqual(samplesPlayed.shift(),[path('n'),...sounds.n]);
+  const cold=createAudio();cold.unlock();cold.word('knife',()=>{});cold.clearWord();await settle();
+  lesson.mute(true);lesson.word('peeler',()=>{});await settle();
+  assert.deepEqual(samplesPlayed,[]);
+  window={...phone,AudioContext:ClipAudio};events.length=0;
   for(const key of ['s','i','p','t','sip']){
     const file=new URL('../../test/'+path(key),import.meta.url);
     assert.ok(statSync(file).size>3000);
@@ -248,6 +283,7 @@ try {
   sip.mute(true);sip.cue(stir.line,{onStart});sip.phonic('s');sip.effect('drop');sip.mute(false);
   sip.phonic('x');await settle();assert.equal(events.length,0);assert.equal(starts.length,1);
   const failing=createAudio();failing.unlock();globalThis.fetch=async()=>({ok:false});
+  failing.word('knife',()=>{});await settle();
   failing.phonic('s');failing.phonic('sip');await settle();
   assert.ok(!heard.length && !events.length,'no device letter-name fallback');
   failing.cue(stir.line,{onStart});await flush();
@@ -293,4 +329,4 @@ try {
   globalThis.fetch=original.fetch;
   Date.now=original.now;delete globalThis.window;delete globalThis.CookVoice;
 }
-console.log('PASS: 14 targets, reminders, 27 recorded lines, cue starts, 5 phonics clips, sip effects, cache, counts, cancellation, fallback, silence, music ducking and resume');
+console.log('PASS: 14 targets, 27 lines, 11 word cues, phonics, sip, cache, counts, cancellation, fallback, silence, music ducking and resume');

@@ -1,4 +1,5 @@
 import * as T from './three.module.min.js';
+import {mealAt} from './meal.js?v=taste-1';
 
 // The character faces +Z. The parent places it at the back edge of the worktop.
 // Each rigid part shares up to three indexed batches: clay, painted details and ink.
@@ -92,18 +93,21 @@ export function createChef() {
     oval([0,-.172,0],[1.584,.91,.99],lime,.052,0,moss);
     for (const s of [-1,1]) {
       oval([s*1.105,.48,.29],[.58,.594,.507],lime,.048,0,moss);
-      // The coloured patches follow the curvature of the cheeks.
-      const x=1.104*s;
-      dab([x,-.252,faceZ(x,-.252)-.045],[.223,.144,.143],apricot,.08*s);
-      for (const offset of [-.055,.04]) {
-        const u=x+offset;
-        line([[u-.021,-.27,.805-offset*s*.16],[u+.012,-.21,.804-offset*s*.16]],.012,0xffc497);
-      }
       dab([1.39*s,-.094,.486],[.059,.038,.023],spot,-.25*s);
       dab([1.328*s,-.04,.55],[.038,.023,.025],spot,-.14*s);
       dab([s*.174,.432,faceZ(s*.174,.432)-.04],[.075,.164,.134],spot,.16*s);
       dab([s*.146,-.056,.979],[.033,.026,.025],0x6e7d26,-.24*s);
     }
+  });
+
+  // Pivot the blush at the cheek, not at the middle of the head.
+  const cheeks=[-1,1].map(s=>{
+    const patch=part(head,'Peach cheek',({dab,line})=>{
+      dab([0,0,0],[.223,.144,.143],apricot,.08*s);
+      for(const x of [-.055,.04])line([[x-.021,-.018,.143],[x+.012,.042,.143]],.012,0xffc497);
+    });
+    patch.position.set(1.104*s,-.252,faceZ(1.104*s,-.252)-.045);
+    return patch;
   });
 
   const hat = part(head,'Puffy toque',({oval,dab,line})=>{
@@ -214,17 +218,19 @@ export function createChef() {
     arm.visible=true;
   }
   function update(time,mode='idle',progress=0,lookX=0) {
-    const p=clamp(progress), bounce=sin(PI*p);
+    const meal=mode==='eat'?mealAt(progress):null;
+    const p=meal?meal.p:clamp(progress), bounce=sin(PI*p);
     const yum=mode==='yum',drinking=mode==='drink',eating=mode==='eat'||drinking;
-    const taste=eating?smooth((p-(drinking?.41:.58))/.085):0;
-    const cheer=yum?1:mode==='happy'?bounce:drinking?smooth((p-.9)/.1):eating?smooth((p-.8)/.19):0;
+    const taste=meal?meal.savour:drinking?smooth((p-.41)/.085):0;
+    const cheer=yum?1:mode==='happy'?bounce:drinking?smooth((p-.9)/.1):meal?.index===2?smooth((p-.88)/.12):0;
+    const chew=meal?.chew||0;
     const bite=drinking?.48*smooth((p-.27)/.11)*(1-smooth((p-.58)/.1)):
       eating?smooth((p-.41)/.17)*(1-smooth((p-.63)/.095)):0;
-    const watching=eating?smooth(p/.19)*(1-taste):0;
+    const watching=eating?smooth(progress/(drinking?.19:.09))*(1-taste):0;
     const hiccup=drinking?sin(PI*clamp((p-.82)/.105)):0;
     const gulp=drinking?smooth((p-.42)/.15)*(1-smooth((p-.62)/.12)):
       eating?sin(PI*clamp((p-.70)/.14)):0;
-    const lean=eating?smooth(p/.2)*(1-smooth((p-.8)/.2)):0;
+    const lean=eating?smooth(progress/.2)*(1-smooth((progress-.8)/.2)):0;
     const sway=sin(time*2.76);
     const breath=.027*sin(time*2.96);
     const gaze=Math.min(1,Math.max(-1,lookX));
@@ -232,6 +238,13 @@ export function createChef() {
     head.position.z=.56*lean;
     head.position.y=breath+.049*cheer-.124*bite-.076*watching+.103*gulp+.022*cheer*sin(time*7.4)+.145*hiccup;
     head.rotation.set(.046+.097*watching-.096*gulp,.075*gaze+.021*sin(time*1.42),.022*sway+.064*cheer-.042*watching);
+    head.scale.x=1+.047*chew;
+    head.position.y-=.054*chew;
+    head.rotation.z+=chew*(meal?.index===1?-.092:.092);
+    for(const patch of cheeks){
+      patch.scale.setScalar(1+.28*chew);
+      patch.position.y=-.252+.041*chew;
+    }
     body.scale.y=1-.016*sin(time*2.96);
     hat.rotation.z=.085+.035*sway+.067*cheer-.18*hiccup;
     const blink=clamp(1-Math.abs((time+.5)%3.67-2.83)*8.8);
@@ -248,7 +261,7 @@ export function createChef() {
       hand.position.set(s*(1.47-.076*bite),-1.141+wave*.193,.918);
       hand.rotation.z=s*(.094+.105*wave);
     }
-    smile(.06+.68*cheer+1.04*bite+.82*hiccup,.46*bite+.92*gulp+1.36*hiccup);
+    smile(.06+.68*cheer+1.04*bite+.82*hiccup+.095*chew,.46*bite+.92*gulp+1.36*hiccup+.54*chew);
     lips.position.set(0,-.386,1.025);
   }
   function place(aspect,p,reduced){

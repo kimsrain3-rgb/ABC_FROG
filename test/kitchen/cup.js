@@ -1,5 +1,5 @@
 import * as T from './three.module.min.js';
-import {sculpt} from './soup.js?v=sip-1';
+import {sculpt} from './soup.js?v=taste-1';
 
 const ink=0x57352a,white=0xfffbea,aqua=0x60cfea;
 function ease(p,a,b){

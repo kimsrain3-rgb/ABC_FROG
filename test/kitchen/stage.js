@@ -1,17 +1,18 @@
 import * as T from './three.module.min.js';
-import {createChef} from './chef.js?v=sip-1';
-import {vegetable} from './vegetables.js';
-import {makeSoup} from './soup.js?v=sip-1';
-import {makeBite} from './bite.js?v=sip-1';
-import {makeCup} from './cup.js?v=sip-1';
+import {createChef} from './chef.js?v=taste-1';
+import {vegetable} from './vegetables.js?v=taste-1';
+import {makeWash,makePeel} from './prep.js?v=taste-1';
+import {makeSoup} from './soup.js?v=taste-1';
+import {makeBite} from './bite.js?v=taste-1';
+import {makeCup} from './cup.js?v=taste-1';
 
 const PI=Math.PI, tau=PI*2, sin=Math.sin, cos=Math.cos;
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=p=>{p=clamp(p);return p*p*(3-2*p)};
 const ink=0x673722;
 // Fixed framing, parallel projection. All meshes use the same small paint palette.
-export function makeStage(canvas, onLost, onRestore) {
- const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'low-power'});
+export function makeStage(canvas, onLost, onRestore, Renderer=T.WebGLRenderer) {
+ const renderer=new Renderer({canvas,alpha:true,antialias:true,powerPreference:'low-power'});
  renderer.setClearColor(0,0);
  const scene=new T.Scene(),camera=new T.OrthographicCamera(-5,5,7,-7,.1,60);
  camera.position.z=22;
@@ -95,15 +96,14 @@ export function makeStage(canvas, onLost, onRestore) {
   cord(sink,0xe2ffef,[[x,1.41,z],[x+.24,1.41,z-.02],[x+.52,1.41,z+.04],[x+.8,1.41,z]],.028,0);
  }
  const brass=0xffb445;
- cord(sink,brass,[[-2.34,1.24,-1.32],[-2.34,3.39,-1.32],[-2.23,3.89,-1.29],[-1.89,4.12,-1.25],[-1.43,4.08,-1.17],[-.46,3.9,-.42],[-.21,3.7,-.24],[-.21,3.44,-.24]],.165,.045);
+ cord(sink,brass,[[-2.34,1.24,-1.32],[-2.34,3.39,-1.32],[-2.23,3.89,-1.29],[-1.89,4.12,-1.25],[-1.43,4.08,-1.17],[-.46,4.04,-.13],[-.21,3.94,.04],[-.21,3.71,.04]],.165,.045);
  ball(sink,0xffe18a,-2.34,1.52,-1.32,.43,.26,.39,.1);
  ball(sink,0xffcc5c,-2.34,2.38,-1.24,.33,.32,.41,.09);
  const handle=ball(sink,0xf87554,-2.34,2.38,-.77,.55,.15,.14,.11);
- ball(sink,0xffdc84,-.21,3.48,-.24,.27,.18,.27,.13);
- const drops=Array.from({length:12},()=>ball(sink,0x59c6ef,0,0,0,.1,.15,.1,.09,true));
+ ball(sink,0xffdc84,-.21,3.74,.04,.27,.18,.27,.13);
  const tomato=vegetable('tomato'),onion=vegetable('onion'),carrot=vegetable('carrot');
  const veg=[tomato,onion,carrot];props.add(...veg);
- const skin=onion.getObjectByName('skin'),tip=carrot.getObjectByName('tip'),middle=carrot.getObjectByName('middle');
+ const tip=carrot.getObjectByName('tip'),middle=carrot.getObjectByName('middle');
  const foodShadow=shadow(props,0,.1,1,.72,.53);
  const slicer=group(props),peeler=group(props);
  // A rounded toy knife held across the carrot, perpendicular to its length.
@@ -122,11 +122,11 @@ export function makeStage(canvas, onLost, onRestore) {
  const pot=makeSoup(false),bowl=makeSoup(true);
  props.add(pot.group,bowl.group);
  const soupShadow=shadow(props,.12,.21,2.86,2.66);
- const parcel=group(props);
- const bubbles=Array.from({length:12},(_,i)=>ball(parcel,i%2?0xfffadb:0xb1ebfa,0,0,0,.15,.15,.15,.04,true));
+ const rinse=makeWash(tomato,sink,handle,ball,group);
+ const strip=makePeel(onion,peeler,shadow);
  const bite=makeBite(scene,chef,bowl);
  const drink=makeCup(scene,chef,table);
- const all=[...veg,sink,board,slicer,peeler,pot.group,bowl.group,foodShadow,soupShadow,parcel,bite.cup,drink.group];
+ const all=[...veg,sink,board,slicer,peeler,pot.group,bowl.group,foodShadow,soupShadow,bite.cup,drink.group];
  let aspect=1.4,shown=true,ended=false;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  function resize(){
@@ -141,7 +141,7 @@ export function makeStage(canvas, onLost, onRestore) {
  const observer=new ResizeObserver(resize);observer.observe(canvas);resize();
  function render(s,time,anim,p){
    if(!shown||ended)return;
-   const t=reduced?0:time,down=sin(p*PI),cut=anim==='cut',wash=anim==='wash',peel=anim==='peel',feed=anim==='serve';
+   const t=reduced?0:time,cut=anim==='cut',wash=anim==='wash',peel=anim==='peel',feed=anim==='serve';
    const st=s.step,drinking=s.sip&&anim==='drink';
    const size=chef.place(aspect,feed||drinking?p:0,reduced);
    rim.position.set(0,aspect*.19-6,chef.group.position.z+.865*chef.group.scale.x);
@@ -157,27 +157,11 @@ export function makeStage(canvas, onLost, onRestore) {
    if(st===0){
      sink.visible=true;
      sink.position.y=-.81;
-     handle.rotation.z=pulse*.29;
-     for(let i=0;i<drops.length;i++){
-       const a=(t*(wash?3.65:.84)+i*.157)%1,o=drops[i];
-       o.visible=wash||i===0;
-       o.position.set(-.21+(wash?.106*sin(i*3):0),3.3-1.8*a*a,-.24+.16*a);
-       o.scale.set(.096,.138+.08*a,.10);
-     }
+     rinse(wash?p:0,bounce,pulse,t,reduced);
      if(s.food){
-       tomato.visible=true;tomato.scale.setScalar(1.07);
-       tomato.position.set(-.03,.5+bounce+down*.15,.23);
-       tomato.rotation.z=wash?sin(p*tau*2)*.36:.08;
-       tomato.rotation.y=wash?p*tau:0;
-       foodShadow.visible=true;foodShadow.position.set(0,.61,.24);
-       if(wash){
-         parcel.visible=true;
-         bubbles.forEach((o,i)=>{
-           const f=(3*p+i*.34)%1;
-           o.position.set(cos(i*2.4)*(1+f),.88+sin(PI*f)*(1.35+i%3*.31),.37+sin(i*2.4)*1.3);
-           o.scale.setScalar(.045+.10*sin(PI*f));
-         });
-       }
+       tomato.visible=true;
+       foodShadow.visible=true;foodShadow.position.set(tomato.position.x,.61,.24);
+       foodShadow.scale.set(1,.72,1);
      }
    }else if(st<3){
      board.visible=true;
@@ -186,14 +170,9 @@ export function makeStage(canvas, onLost, onRestore) {
      foodShadow.scale.set(st===1?1.27:2.57,.77,1);
      if(st===1){
        onion.position.set(0,.56+(s.tool?0:bounce),.35);onion.scale.setScalar(1.24);
-       onion.rotation.y=peel?p*PI:0;
        onion.rotation.z=pulse*.09;
-       skin.visible=!(peel&&p>.77);
-       skin.position.y=peel?ease(p*1.3)*1.42:0;
-       skin.scale.setScalar(peel?1+down*.18:1);
        peeler.visible=s.tool;
-       peeler.position.set(peel?1.9-1.35*down:1.91,2.17+(peel?1.05*cos(p*tau):bounce),1.23);
-       peeler.rotation.z=peel?-.46+down*1.5:-.61;
+       strip(peel?p:0,bounce);
      }else{
        carrot.position.set(.29,.54+(s.tool?0:bounce),.18);
        carrot.scale.setScalar(1.18);
@@ -204,7 +183,7 @@ export function makeStage(canvas, onLost, onRestore) {
        slicer.visible=s.tool;
        const x=.29+1.18*((s.taps-(cut?1:0))===0?.9:-.4);
        slicer.position.set(x+.48*(1-(cut?sin(PI*clamp(p/.72)):0)),2.49+(cut?-1.75*sin(PI*clamp(p/.72)):bounce),-.68);
-       slicer.rotation.z=-.43+(cut?.40*down:.09*pulse);
+       slicer.rotation.z=-.43+(cut ? .40*sin(PI*p) : .09*pulse);
      }
    }else if(s.sip){
      const lift=drink.pose(drinking?p:s.drank?1:0,s.filled,t,reduced);

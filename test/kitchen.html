@@ -9,10 +9,10 @@
 <link rel="icon" href="../assets/ui/icons/icon-192x192.png">
 <link rel="preload" href="kitchen/nunito.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="kitchen/voice/01.mp3?v=chef-b-3" as="fetch" crossorigin>
-<link rel="stylesheet" href="kitchen/book.css?v=sip-1">
+<link rel="stylesheet" href="kitchen/book.css?v=taste-1">
 </head>
 <body>
-<main id="book" data-preview="stir" class="intro">
+<main id="book" data-preview="kitchen" class="intro">
   <div id="scene">
     <div class="room"></div>
     <div class="table"><i></i></div>
@@ -27,6 +27,7 @@
     <svg viewBox="0 0 32 32"><path fill="currentColor" d="M4 12h5l7-6v20l-7-6H4Z"/><path d="M21 11q5 5 0 10m4-14q9 9 0 18"/></svg></button>
     <div id="stars" aria-hidden="true"></div>
     <button id="play" type="button" aria-label="Cooking table"></button>
+    <button id="listenFood" type="button" hidden><span></span></button>
     <div id="steamWord" hidden aria-hidden="true"></div>
     <div id="splash" aria-hidden="true"></div>
     <div id="marks" aria-hidden="true"></div><div id="pop" aria-live="polite"></div>
@@ -37,11 +38,16 @@
       <span class="start-disc"><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M17 11q0-6 6-3l30 18q5 4 0 8L23 52q-6 3-6-3z" fill="#fffbee" stroke="#4a702b" stroke-width="2.5"/></svg></span>
       <span class="starter-food" aria-hidden="true"></span>
     </button>
+    <button type="button" id="quickStir" hidden aria-label="Start with the spoon"></button>
     <button type="button" id="sipPreview" hidden aria-label="Play Sip"></button>
     <small id="voice-note">AI-generated voice</small>
     <div class="caption"><span id="prompt"></span></div>
     <div id="cards"></div>
-    <div id="actionRow" hidden><button id="cupChoice" aria-label="Play Sip" hidden></button><button id="action"></button></div>
+    <div id="actionRow" hidden>
+      <button id="listenWord" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M4 12h5l7-6v20l-7-6H4Z"/><path d="M21 11q5 5 0 10m4-14q9 9 0 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><span></span></button>
+      <div id="hearts" hidden aria-hidden="true"><b>♥</b><b>♥</b><b>♥</b></div>
+      <button id="cupChoice" aria-label="Play Sip" hidden></button><button id="action"></button>
+    </div>
     <div id="spelling" hidden>
       <div id="slots" aria-live="polite"></div>
       <div id="drops"></div>

@@ -1,3 +1,5 @@
+import {mealAt,ease} from './meal.js?v=taste-1';
+
 // The fallback follows the same play clock as the 3D scene. Repaint after
 // restoring the canvas or resuming the app without starting another timer.
 export function makeFlatBite(root){
@@ -13,7 +15,7 @@ export function makeFlatBite(root){
      </g>
     </g>
     <path class="happy" d="M-11 5Q0-10 11 5" fill="none" stroke-width="4"/>
-    <ellipse cy="29" rx="10" ry="6" fill="#ff9076" stroke="none"/>
+    <ellipse class="cheek" cy="29" rx="10" ry="6" fill="#ff9076" stroke="none"/>
    </g>`).join('');
  const fingers=`<path fill="${green}" d="M-14 0Q-15-13 0-13T14 0Q15 12 6 9Q0 18-6 9Q-15 12-14 0Z"/>
    <path d="M-6 8v-5M6 8v-5" fill="none" stroke-width="2"/>`;
@@ -41,9 +43,11 @@ export function makeFlatBite(root){
    <g data-broth>
     <ellipse rx="92" ry="31" fill="#ffb82e"/>
     <path d="M-72 6q12 14 43 16M43-16q13 1 24 8" fill="none" stroke="#ffe378"/>
-    <ellipse cx="-44" cy="-7" rx="14" ry="9" fill="#f26127"/>
-    <ellipse cx="-45" cy="-9" rx="12" ry="6" fill="#ff9630"/>
-    <circle cx="40" cy="8" r="7" fill="#e74329"/>
+    <g data-piece>
+     <ellipse cx="-44" cy="-7" rx="14" ry="9" fill="#f26127"/>
+     <ellipse cx="-45" cy="-9" rx="12" ry="6" fill="#ff9630"/>
+    </g>
+    <circle data-piece cx="40" cy="8" r="7" fill="#e74329"/>
     <path d="M0 3Q-31 6-27-7Q-13-12 0 3Q-6-17 8-15Q13-6 0 3Q10-7 20-4Q24 7 0 3" fill="#65a736"/>
     <circle cx="-34" cy="11" r="5" fill="#7ba432"/><circle cx="59" cy="-5" r="5" fill="#82b33a"/>
    </g>
@@ -63,27 +67,28 @@ export function makeFlatBite(root){
  const part=name=>root.querySelector('[data-'+name+']');
  const head=part('head'),mouth=part('mouth'),spoon=part('spoon'),bite=part('bite'),broth=part('broth');
  const arms=root.querySelectorAll('[data-arm]'),awake=root.querySelectorAll('.awake'),happy=root.querySelectorAll('.happy');
+ const cheeks=root.querySelectorAll('.cheek'),pieces=root.querySelectorAll('[data-piece]');
  return (p,done)=>{
-   const t=done?1:p;
-   function phase(a,b){
-     const u=Math.max(0,Math.min(1,(t-a)/(b-a)));
-     return u*u*(3-2*u);
-   }
+   const {p:t,index,full,eaten,savour,chew}=mealAt(done?1:p);
+   const phase=(a,b)=>ease(t,a,b);
    const dip=phase(0,.23),scoop=phase(.21,.35),lift=phase(.33,.60),sip=phase(.60,.72),back=phase(.72,1);
-   const nod=6*(dip-lift)+4*(lift-sip)-3*Math.sin(Math.PI*back);
-   const x=35-32*scoop-3*lift+35*back+12*Math.sin(Math.PI*lift);
+   const nod=6*(dip-lift)+4*(lift-sip)-3*Math.sin(Math.PI*back)+3*chew;
+   const x=35-32*scoop-3*lift+35*back+12*Math.sin(Math.PI*lift)+(index===0?-24:index===1?24:0)*(scoop-lift);
    const y=280+65*dip-8*scoop-124*lift-4*sip+71*back;
    const angle=-28-20*dip+16*scoop+44*lift-11*sip-29*back;
    const a=angle*Math.PI/180;
    const arm='M54 229Q88 '+(241+42*(dip-lift))+' '+(x+65*Math.cos(a)+3*Math.sin(a))+' '+(y+65*Math.sin(a)-3*Math.cos(a));
    for(const path of arms)path.setAttribute('d',arm);
    spoon.setAttribute('transform',`translate(${x} ${y}) rotate(${angle})`);
-   bite.setAttribute('transform','scale('+(phase(.24,.34)-sip)+')');
-   broth.setAttribute('transform','scale('+((1-.14*scoop)*(1-phase(.64,.89)))+')');
-   head.setAttribute('transform','translate(0 '+nod+')');
-   const open=phase(.4,.56)-sip+.6*phase(.81,.94);
-   mouth.setAttribute('d',`M-22 204Q0 ${220-18*open} 22 204Q0 ${220+23*open}-22 204Z`);
-   for(const eye of awake)eye.style.display=t<.58?'':'none';
-   for(const eye of happy)eye.style.display=t<.58?'none':'';
+   bite.setAttribute('transform','scale('+full+')');
+   broth.setAttribute('transform',`translate(0 ${8*eaten}) scale(${(1-eaten)**.38})`);
+   pieces.forEach((piece,i)=>piece.setAttribute('opacity',1-ease(eaten*3-i,.1,.85)));
+   head.setAttribute('transform',`translate(0 ${nod}) rotate(${(index===1?-5:5)*chew} 0 198) scale(${1+.04*chew} 1)`);
+   for(const patch of cheeks)patch.setAttribute('ry',6+3*chew);
+   const open=phase(.4,.56)-sip+(index===2?.6*phase(.88,.98):0)+.085*chew;
+   const w=22-7*chew;
+   mouth.setAttribute('d',`M${-w} 204Q0 ${220-18*open} ${w} 204Q0 ${220+23*open} ${-w} 204Z`);
+   for(const eye of awake)eye.style.display=savour<.75?'':'none';
+   for(const eye of happy)eye.style.display=savour<.75?'none':'';
  };
 }

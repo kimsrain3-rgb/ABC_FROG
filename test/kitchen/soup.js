@@ -78,7 +78,7 @@ function vessel(parent,serving){
     if(serving){
       lathe([[0,0],[1.07,0],[1.16,.05],[1.16,.16],[1.43,.29],[1.76,.49],
         [2.04,.78],[2.25,1.10],[2.38,1.50],[2.42,1.78],[2.34,1.81],
-        [2.23,1.58],[2.13,1.32],[0,1.3]],0xffedc4,.034);
+        [2.23,1.58],[2.13,1.32],[1.73,1.18],[1.06,1.08],[0,1.07]],0xffedc4,.034);
       band(1.126,.124,.048,jade,.013);
       band(2.36,1.443,.035,0x83bfa0);
       band(2.384,1.783,.09,jade,.032);
@@ -126,19 +126,25 @@ function vessel(parent,serving){
   });
 }
 
-function garnishes(parent){
-  return sculpt(parent,'Garden vegetables',({oval,dab,tube})=>{
+function garnishes(parent,batch=-1){
+  // Divide only the serving bowl into portions. The pot keeps its single batch.
+  let i=0;
+  const skip=()=>batch>=0&&i++%3!==batch;
+  return sculpt(parent,batch<0?'Garden vegetables':'Portion '+batch,({oval,dab,tube})=>{
     for(const [x,z,r] of [[-1.29,.37,.341],[.66,.93,.315],[1.27,-.91,.304]]){
+      if(skip())continue;
       oval([x,0,z],[r,.165,r],0xf76024,.018);
       oval([x,.097,z],[r*.927,.084,r*.92],0xff9633);
       dab([x,.167,z],[r*.505,.032,r*.507],0xffc052);
       dab([x-.103,.175,z-.04],[.06,.022,.042],0xffdf7b);
     }
     for(const [x,z] of [[-.48,.889],[1.57,.063],[-.4,-1.48]]){
+      if(skip())continue;
       oval([x,0,z],[.34,.204,.266],0xef492d,.018,[0,.3,0]);
       dab([x-.083,.18,z+.03],[.093,.033,.055],0xffb892,[0,.56,.21]);
     }
     for(const [x,z] of [[-.941,-.872],[.048,1.511],[1.032,-.46]]){
+      if(skip())continue;
       const arc=(r,h)=>Array.from({length:7},(_,i)=>{
         const a=i*.43+.41;
         return [x+cos(a)*r,h,z+sin(a)*r];
@@ -147,15 +153,17 @@ function garnishes(parent){
       tube(arc(.361,.103),.051,0xffebc3);
     }
     for(const [x,z] of [[-1.47,-.58],[.41,-1.4],[1.29,.759],[-1.074,1.185],[.27,-.717]]){
+      if(skip())continue;
       oval([x,.041,z],[.145,.141,.145],0x81b63b,.014);
       dab([x-.047,.165,z],[.039,.022,.042],0xdde976);
     }
-    for(const a of [-.46,1.54,3.82]){
+    if(batch<0||batch===2)for(const a of [-.46,1.54,3.82]){
       const x=.259*sin(a),z=.259*cos(a);
       oval([x,.147,z],[.171,.083,.317],0x5aab47,.016,[0,a,0]);
       tube([[x*.15,.19,z*.15],[x,.233,z],[x*1.78,.205,z*1.78]],.02,0xb4df59);
     }
     for(const [a,r] of [[.75,1.85],[-1.17,1.81],[.045,.858],[2.39,1.49],[-2.6,.99]]){
+      if(skip())continue;
       const path=Array.from({length:5},(_,i)=>[sin(a+i*.102)*r,.041,cos(a+i*.102)*r]);
       tube(path,.028,0xffdf71);
     }
@@ -214,7 +222,12 @@ export function makeSoup(serving=false){
     shape(new T.CylinderGeometry(2.305,2.18,.15,56),0xffb734,[0,surface-.075,0],[1,1,1],[0,0,0],0,paint);
     band(2.096,surface,.031,0xffd659,0,paint);
   });
-  const greens=garnishes(group);
+  const greens=serving?new T.Group():garnishes(group);
+  if(serving){
+    greens.name='Garden vegetables';
+    group.add(greens);
+    for(let i=0;i<3;i++)garnishes(greens,i);
+  }
   const ladle=serving?null:woodenSpoon(group);
   const bubbles=[];
   if(!serving){
@@ -244,12 +257,19 @@ export function makeSoup(serving=false){
     const phase=TAU*(t*t*(3-2*t));
     if(!stir&&wasStirring)turn=(turn+PI*.681)%TAU;
     wasStirring=stir;
-    greens.position.y=surface+.015+.018*sin(time*2.6)-.406*eaten;
+    greens.position.y=surface+.015+.018*sin(time*2.6)-.597*eaten;
     if(serving){
       broth.visible=greens.visible=eaten<1;
-      broth.position.y=-.405*eaten;
-      broth.scale.x=broth.scale.z=1-.09*eaten;
-      greens.scale.set(1-.11*eaten,1-.92*eaten,1-.11*eaten);
+      broth.position.y=-.597*eaten;
+      const radius=1-.16*eaten-.23*eaten**3-.61*eaten**12;
+      broth.scale.x=broth.scale.z=Math.max(.001,radius);
+      greens.scale.set(Math.max(.001,radius),1,Math.max(.001,radius));
+      greens.children.forEach((portion,i)=>{
+        const fade=Math.max(0,Math.min(1,3*eaten-i));
+        portion.visible=fade<1;
+        portion.scale.y=1-.8*fade;
+        portion.position.y=-.29*fade;
+      });
     }
     greens.rotation.y=turn+phase*.3405+.032*sin(time*1.64);
     if(ladle){
