@@ -12,7 +12,7 @@ const outline=new T.MeshBasicMaterial({vertexColors:true,side:T.BackSide});
 const mist=new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.61,depthWrite:false});
 
 // Merge by rigid part and finish. The enamel, illustration and ink each cost one draw.
-function sculpt(parent,name,build){
+export function sculpt(parent,name,build){
   const node=new T.Group();
   node.name=name;
   parent.add(node);

@@ -1,7 +1,11 @@
 import {clipUrl} from './recordings.js?v=chef-b-3';
 
 // Match the main game's cached asset. The test page is one directory deeper.
-const musicUrl='../assets/game/sounds/bgm.mp3?v=20260827';
+const musicUrl=typeof __MUSIC_URL__!=='undefined'?__MUSIC_URL__:'../assets/game/sounds/bgm.mp3?v=20260827';
+function phonicUrl(key) {
+  if(typeof __PHONICS_MAP__!=='undefined')return __PHONICS_MAP__[key];
+  return '../assets/phonics/sounds/'+(key==='sip'?'word_sip':'phoneme_'+key)+'.mp3';
+}
 const musicLevel=.18, speechLevel=.055;
 function safeAudio(src) {
   try {
@@ -62,7 +66,8 @@ const actions = new Map([
 ]);
 const lengths = new Map([
   ['place',.085], ['wash',.265], ['peel',.188], ['cut',.117],
-  ['stir',.23], ['serve',.155], ['yum',.19], ['hint',.44]
+  ['stir',.23], ['serve',.155], ['yum',.19], ['hint',.44],
+  ['drop',.094], ['gulp',.232], ['hic',.156]
 ]);
 
 // Short gestures and damped contact transients. Each buffer is made once.
@@ -87,6 +92,17 @@ function kitchenSound(ctx,key) {
       slow+=.045*(sample-slow);
       fast+=bright*(sample-fast);
       out[first+i]+=volume*(fast-slow)*Math.sin(Math.PI*i/n);
+    }
+  }
+  // Rounded water bubbles and a quick upward hiccup, with no pitched tail.
+  function bubble(start,duration,hz,sweep,volume,buzz=0){
+    const first=Math.floor(start*rate),n=Math.floor(duration*rate);
+    let phase=0;
+    for(let i=0;i<n && first+i<out.length;i++){
+      const x=i/n;
+      phase+=2*Math.PI*(hz+sweep*x*x)/rate;
+      const sample=Math.sin(phase)+buzz*Math.sin(phase*2)+buzz*.42*Math.sin(phase*3);
+      out[first+i]+=volume*Math.sin(Math.PI*x)*(1-.48*x)*sample;
     }
   }
   switch(key) {
@@ -126,6 +142,20 @@ function kitchenSound(ctx,key) {
     case 'yum':
       rub(0,.127,.128,.25);
       tap(.103,.079,.088,381,-372,.1);
+      break;
+    case 'drop':
+      bubble(0,.091,654,1198,.119);
+      tap(.004,.055,.036,1320,2710);
+      break;
+    case 'gulp':
+      rub(.008,.174,.119,.16);
+      bubble(0,.107,243,-123,.119,.18);
+      bubble(.09,.138,281,631,.101);
+      break;
+    case 'hic':
+      rub(0,.048,.054,.53);
+      bubble(.01,.105,342,497,.127,.48);
+      tap(.111,.043,.06,337,-140,.43);
       break;
   }
   return buffer;
@@ -178,13 +208,20 @@ export function createAudio() {
       if(queue[i].cue) queue.splice(i,1);
     }
     // Drop a stale download or reminder. Started directions and counts finish.
+    if(active?.cue)active.onStart=null;
     if(active?.hint || (active?.cue && active.loading)) active.finish(true);
   }
-  function cue(text,{ding=false}={}) {
+  function cue(text,{ding=false,onStart}={}) {
     clearCue();
     if(muted || typeof text!=='string' || !text.trim()) return;
     if(ding && ctx) enqueue({key:'hint',cue:true,hint:true});
-    enqueue({text:text.trim(),cue:true,hint:ding});
+    enqueue({text:text.trim(),cue:true,hint:ding,onStart});
+  }
+  function notifyStart(job) {
+    if(active!==job || muted || !job.onStart || globalThis.document?.hidden)return;
+    const fn=job.onStart;
+    job.onStart=null;
+    try { fn(); } catch { /* A visual cue must not interrupt a spoken line. */ }
   }
   function canSpeak(){
     return speaker && window.SpeechSynthesisUtterance;
@@ -201,9 +238,10 @@ export function createAudio() {
       const us=voices.filter(v=>/^en[-_]us$/i.test(v.lang));
       const voice=us.find(v=>v.localService) || us[0] || voices.find(v=>/^en([-_]|$)/i.test(v.lang));
       if(voice) utterance.voice=voice;
+      utterance.onstart=()=>notifyStart(job);
       utterance.onend=utterance.onerror=()=>job.finish();
       job.cancel=()=>{
-        utterance.onend=utterance.onerror=null;
+        utterance.onstart=utterance.onend=utterance.onerror=null;
         try { speaker.cancel() } catch {}
       };
       // A few mobile speech engines lose end events after interruptions.
@@ -245,7 +283,9 @@ export function createAudio() {
       job.loading=false;
       clearTimeout(timer);
       job.cancel?.();
-      speak(job);
+      // Synthesizers say a letter name rather than the recorded phoneme.
+      if(job.phonic)job.finish();
+      else speak(job);
     }
     try {
       let buffer=clips.get(job.text)?.buffer;
@@ -267,13 +307,14 @@ export function createAudio() {
       clearTimeout(timer);
       playBuffer(job,buffer);
       job.loading=false;
+      notifyStart(job);
     } catch { fallback() }
   }
   function playNext() {
     if(active || muted || timer) return;
     let job;
     while((job=queue.shift())) {
-      if(job.cue || job.important || Date.now()-job.when<1100) break;
+      if(job.cue || job.important || job.phonic || Date.now()-job.when<1100) break;
     }
     if(!job) { music?.duck(false); return; }
     active=job;
@@ -298,8 +339,8 @@ export function createAudio() {
   }
   function enqueue(job) {
     if(job.text){
-      if(ctx?.decodeAudioData && typeof fetch==='function')job.url=clipUrl(job.text);
-      if(!job.url && !canSpeak())return;
+      if(ctx?.decodeAudioData && typeof fetch==='function')job.url=job.phonic?phonicUrl(job.text):clipUrl(job.text);
+      if(!job.url && (job.phonic || !canSpeak()))return;
     }
     // Skip stale gestures first. Keep the spoken counts and the next instruction.
     if(job.text && job.text===(queue.at(-1) || active)?.text) return;
@@ -325,7 +366,22 @@ export function createAudio() {
     if(text) enqueue({text,important:Boolean(original)});
   }
   function effect(key) {
-    if(!muted && ctx && lengths.has(key)) enqueue({key});
+    if(muted || !ctx || !lengths.has(key))return;
+    if(key==='drop'){
+      const previous=queue.findIndex(job=>job.key==='drop');
+      if(previous!==-1)queue.splice(previous,1);
+    }
+    enqueue({key});
   }
-  return {unlock,say,effect,stop,mute,cue,clearCue,idle};
+  function phonic(key,accepted=false) {
+    if(muted || !['s','i','p','t','sip'].includes(key))return;
+    // Only guesses and the initial prompt may go stale. Preserve accepted
+    // sounds in order, even when all three buttons are tapped in one beat.
+    if(key!=='sip'){
+      for(let i=queue.length-1;i>=0;i--)if(queue[i].phonic&&!queue[i].accepted)queue.splice(i,1);
+      if(active?.phonic && !active.accepted && active.loading)active.finish(true);
+    }
+    enqueue({text:key,phonic:true,accepted});
+  }
+  return {unlock,say,effect,phonic,stop,mute,cue,clearCue,idle};
 }

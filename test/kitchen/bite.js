@@ -1,5 +1,5 @@
 import * as T from './three.module.min.js';
-import {makeTastingSpoon} from './soup.js?v=spoon-1';
+import {makeTastingSpoon} from './soup.js?v=sip-1';
 
 // All positions come from the same progress clock as the recipe. The bowl
 // and the chef have different parents, so do the reach in world space.

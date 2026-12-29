@@ -1,8 +1,9 @@
 import * as T from './three.module.min.js';
-import {createChef} from './chef.js?v=spoon-1';
+import {createChef} from './chef.js?v=sip-1';
 import {vegetable} from './vegetables.js';
-import {makeSoup} from './soup.js?v=spoon-1';
-import {makeBite} from './bite.js?v=spoon-1';
+import {makeSoup} from './soup.js?v=sip-1';
+import {makeBite} from './bite.js?v=sip-1';
+import {makeCup} from './cup.js?v=sip-1';
 
 const PI=Math.PI, tau=PI*2, sin=Math.sin, cos=Math.cos;
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -124,7 +125,8 @@ export function makeStage(canvas, onLost, onRestore) {
  const parcel=group(props);
  const bubbles=Array.from({length:12},(_,i)=>ball(parcel,i%2?0xfffadb:0xb1ebfa,0,0,0,.15,.15,.15,.04,true));
  const bite=makeBite(scene,chef,bowl);
- const all=[...veg,sink,board,slicer,peeler,pot.group,bowl.group,foodShadow,soupShadow,parcel,bite.cup];
+ const drink=makeCup(scene,chef,table);
+ const all=[...veg,sink,board,slicer,peeler,pot.group,bowl.group,foodShadow,soupShadow,parcel,bite.cup,drink.group];
  let aspect=1.4,shown=true,ended=false;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  function resize(){
@@ -140,13 +142,14 @@ export function makeStage(canvas, onLost, onRestore) {
  function render(s,time,anim,p){
    if(!shown||ended)return;
    const t=reduced?0:time,down=sin(p*PI),cut=anim==='cut',wash=anim==='wash',peel=anim==='peel',feed=anim==='serve';
-   const st=s.step;
-   const size=chef.place(aspect,feed?p:0,reduced);
+   const st=s.step,drinking=s.sip&&anim==='drink';
+   const size=chef.place(aspect,feed||drinking?p:0,reduced);
    rim.position.set(0,aspect*.19-6,chef.group.position.z+.865*chef.group.scale.x);
    // A small invitation during a hint. The action still waits for a touch.
    const pulse=s.hint&&!anim&&!reduced?sin(t*3.5)**2:0;
    const react=anim===['wash','peel','cut','stir'][st]&&s.taps===[1,1,2,3][st];
-   chef.update(t,s.done?'yum':feed?'eat':react?'happy':'idle',p,s.look||0);
+   const expression=s.sip?(drinking?'drink':s.drank?'yum':'idle'):s.done?'yum':feed?'eat':react?'happy':'idle';
+   chef.update(t,expression,p,s.look||0);
    all.forEach(o=>o.visible=false);
    table.rotation.x=st===0?.40:st<3?.73:.54;
    const lifting=anim==='place'?1-ease(p):0;
@@ -203,6 +206,11 @@ export function makeStage(canvas, onLost, onRestore) {
        slicer.position.set(x+.48*(1-(cut?sin(PI*clamp(p/.72)):0)),2.49+(cut?-1.75*sin(PI*clamp(p/.72)):bounce),-.68);
        slicer.rotation.z=-.43+(cut?.40*down:.09*pulse);
      }
+   }else if(s.sip){
+     const lift=drink.pose(drinking?p:s.drank?1:0,s.filled,t,reduced);
+     soupShadow.visible=true;
+     soupShadow.position.z=.81;
+     soupShadow.scale.set(1.93-lift*.48,1.42-lift*.42,1);
    }else{
      const cooking=st===3,dish=cooking?pot:bowl;
      dish.group.visible=true;soupShadow.visible=true;

@@ -57,7 +57,9 @@ for(const line of recordings.keys())assert.equal(new URL(clipUrl(line),root).sea
 const stageVersion=read('kitchen/game.js').match(/'\.\/stage\.js(\?v=[^']+)'/)?.[1];
 assert.ok(stageVersion);
 assert.ok(read('kitchen/game.js').includes('./flat-bite.js'+stageVersion));
-for(const module of ['bite','chef','soup'])assert.ok(read('kitchen/stage.js').includes('./'+module+'.js'+stageVersion));
+for(const module of ['guide','sip'])assert.ok(read('kitchen/game.js').includes('./'+module+'.js'+stageVersion));
+for(const module of ['bite','chef','soup','cup'])assert.ok(read('kitchen/stage.js').includes('./'+module+'.js'+stageVersion));
+assert.ok(read('kitchen/cup.js').includes('./soup.js'+stageVersion));
 assert.ok(read('kitchen/bite.js').includes('./soup.js'+stageVersion));
 const carrot=vegetable('carrot'),onion=vegetable('onion'),tomato=vegetable('tomato');
 for(const part of ['tip','middle','base'])assert.ok(carrot.getObjectByName(part));

@@ -89,5 +89,57 @@ header svg,#say svg{width:65%;height:65%;fill:none;stroke:currentColor;stroke-li
 @keyframes breathe{50%{scale:1.075}}
 @keyframes burst{0%{opacity:0;transform:scale(.2)}30%{opacity:1}100%{opacity:0;transform:translate(var(--x),-15cqw) rotate(35deg) scale(1.4)}}
 @keyframes rise{0%{opacity:0;translate:0 4cqw}30%,75%{opacity:1}100%{opacity:0;translate:0 -7cqw}}
+
+/* The first s lifts off its word. It never catches a cooking gesture. */
+#steamWord{position:absolute;top:54%;left:50%;transform:translate(-50%,-50%) rotate(-4deg);display:flex;align-items:baseline;pointer-events:none;color:#fff9dc;font-size:9.2cqw;line-height:1;letter-spacing:.1cqw;paint-order:stroke fill;-webkit-text-stroke:1.45cqw #643521;filter:drop-shadow(0 .8cqw #90432b91)}
+#steamWord b,#steamWord span{paint-order:stroke fill;display:block}
+#steamWord b{color:#ffdf59;font-size:1.18em;transform-origin:50% 90%}
+#steamWord.sound b{animation:lit .56s both}
+#steamWord.drift b{animation:curl .96s ease-out both}
+#steamWord.drift span{animation:fadeInk .36s both}
+#steamWord.drift b:before,#steamWord.drift b:after{content:"";position:absolute;left:-20%;top:60%;width:1.7cqw;height:1.7cqw;border-radius:50%;border:.37cqw solid #ae6940;background:#fff8c7}
+#steamWord.drift b:after{left:107%;top:24%;width:1cqw;height:1cqw}
+#steamWord.drift~#pop b{left:22%;top:53%;font-size:6.5cqw}
+#book[data-step="serve"] #steamWord{top:55%;font-size:8.1cqw}
+#book em{color:#bb431e;font-style:normal}
+@keyframes lit{0%,100%{transform:none}32%,62%{color:#fff580;transform:scale(1.32) rotate(-6deg);text-shadow:0 0 3cqw #ffeb66}}
+@keyframes curl{0%{transform:none}32%{transform:translate(-5cqw,-3cqw) rotate(-12deg) scale(1.2)}66%{opacity:1;transform:translate(-10cqw,-8cqw) rotate(11deg) scale(1.3);color:#fffce3}100%{opacity:0;transform:translate(-16cqw,-16cqw) rotate(-12deg) scale(.74)}}
+@keyframes fadeInk{to{opacity:0;translate:0 -3cqw}}
+
+/* Two picture choices for the self-contained preview and after the meal. */
+.taster.intro #tray{display:grid;grid-template-columns:1.26fr 1fr;grid-template-rows:1fr auto;gap:1.5cqw 4cqw;padding:4cqw 6cqw 1cqw}
+.taster.intro #voice-note{grid-column:1/-1;text-align:center}
+.taster.intro #begin,#sipPreview,#cupChoice{display:flex;align-items:center;justify-content:center;gap:1cqw;border:.8cqw solid var(--ink);border-radius:6cqw;background:#c9f3f2;box-shadow:0 1.2cqw #92552f,inset 0 1.25cqw #fffbe5,inset 0 -1.5cqw #7dccce}
+.taster.intro #begin{height:25cqw;background:#ebf8bb;box-shadow:0 1.2cqw #92552f,inset 0 1.25cqw #fffbe5,inset 0 -1.5cqw #b7d76f}
+.taster .starter-food{width:17cqw}
+.taster .starter-food:last-child{display:none}
+.taster .start-disc{width:17cqw;height:17cqw;box-shadow:inset 0 1.4cqw #b3db64,inset 0 -1.5cqw #488637,0 1cqw #8d4b25}
+#sipPreview,#cupChoice{height:25cqw;font-size:7.1cqw;line-height:1;color:#24546a}
+#cupChoice{width:37%;height:81%}
+#cupChoice svg,#sipPreview svg{width:16cqw;height:17cqw;transform:rotate(-8deg)}
+#cupChoice svg{animation:beckon 2.4s ease-out infinite}
+.finished #action{width:57%;font-size:5.45cqw;gap:1cqw}
+.finished #action svg{width:12cqw}
+.bonus :is(.caption,#track){display:none}
+#spelling{height:100%;width:100%;display:flex;flex-flow:column;align-items:center;justify-content:space-evenly;gap:1cqw}
+#slots,#drops{display:flex;align-items:center;justify-content:center;gap:3cqw}
+#slots span{display:grid;place-items:center;width:13cqw;height:12cqw;text-align:center;font-size:9.2cqw;color:#235e74;line-height:1;padding-bottom:1.3cqw;background:#efcf94;border:.62cqw solid #ad7345;box-shadow:0 .68cqw #fff9df,inset 0 1cqw #d8ab71;border-radius:3cqw}
+#slots span.wet{animation:land .35s both;background:#fffcdf;border-color:#7f5834;box-shadow:inset 0 -1.1cqw #9ae4e4,0 .85cqw #c38754}
+#slots:has(+ #drops[hidden]){transform:scale(1.35);transition:transform .35s ease}
+#drops{gap:3.3cqw;width:100%}
+#drops button{display:grid;place-items:center;position:relative;flex:none;width:19.8cqw;height:20cqw;color:#174b63;font-size:12cqw;text-shadow:0 .48cqw #e4ffff;line-height:1;border:.76cqw solid #426475;border-radius:54% 50% 47% 52%;background:radial-gradient(ellipse at 30% 15%,#fff 0 7%,transparent 8%),radial-gradient(circle at 75% 23%,#fff 0 3%,transparent 4%),radial-gradient(circle at 46% 46%,#edffff 0%,#a5edf6 56%,#65c5e7 63%,#49afcf 76%);box-shadow:inset 0 -.92cqw #288eb578,inset 0 .88cqw #cef8ff,0 1.1cqw #a6754354}
+#drops button b{display:block;translate:0 -.9cqw}
+#drops button:nth-child(odd){transform:translateY(-.85cqw)}
+#drops button.hint{box-shadow:0 0 0 1cqw #ffcd44,0 0 4cqw #fff;animation:beckon 1.8s infinite}
+#drops #nudge{transform:scale(.74)}
+#drops button.wiggle{animation:wobble .43s ease-in-out}
+#drops button:disabled{opacity:0;pointer-events:none;transition:opacity .14s,scale .16s;scale:.6}
+#splash{position:absolute;z-index:5;left:50%;top:63%;pointer-events:none}
+#splash i{position:absolute;display:block;width:5cqw;height:5cqw;border-radius:55% 15% 60% 52%;background:radial-gradient(circle at 35% 34%,white 13%,#82e6fc 16%,#48bce5 70%);border:.55cqw solid #356888;animation:pour .48s ease-out both}
+@keyframes pour{0%{transform:translate(var(--dx),var(--dy)) rotate(-45deg) scale(1.6)}68%{opacity:1;transform:translate(0,-4cqw) rotate(120deg)}100%{opacity:0;transform:translate(0,6cqw) rotate(155deg) scale(.7)}}
+@keyframes land{0%{scale:.65}60%{scale:1.15}100%{scale:1}}
+@keyframes wobble{25%,74%{rotate:-11deg}50%{rotate:11deg}}
+#fallback .glass{position:absolute;width:44%;height:32%;top:56%;transform-origin:center}
+#fallback .glass .water{transform:scaleY(var(--level,0));transform-origin:52px 29px}
 @media(max-aspect-ratio:1/2){#say{top:10%}header{top:1.6%}}
 @media(prefers-reduced-motion:reduce){*,*:after,*:before{animation-iteration-count:1!important;animation-duration:.01ms!important}}

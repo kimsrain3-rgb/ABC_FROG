@@ -1,6 +1,7 @@
-import {createAudio} from './audio.js?v=chef-b-3';
-import {directionFor,makeGuide} from './guide.js';
-import {makeFlatBite} from './flat-bite.js?v=spoon-1';
+import {createAudio} from './audio.js?v=chef-b-3&sip=1';
+import {directionFor,makeGuide} from './guide.js?v=sip-1';
+import {makeFlatBite} from './flat-bite.js?v=sip-1';
+import {cupIcon,makeDrops,showWord,makeFlatCup} from './sip.js?v=sip-1';
 
 const $=id=>document.getElementById(id);
 const audio=createAudio();
@@ -13,12 +14,16 @@ const steps=[
 ];
 const labels={tomato:'Tomato',onion:'Onion',carrot:'Carrot',peeler:'Peeler',knife:'Knife',spoon:'Spoon'};
 const nameCount=['','One','Two','Three'];
-const lengths={wash:1460,peel:1210,cut:835,stir:965,serve:2800,place:310};
-const initial=()=>({step:0,taps:0,food:false,tool:false,done:false,look:0,hint:false});
+const lengths={wash:1460,peel:1210,cut:835,stir:965,serve:2800,place:310,fill:540,drink:2400};
+const initial=()=>({step:0,taps:0,food:false,tool:false,done:false,look:0,hint:false,sip:false,filled:0,drank:false});
+const preview=location.hash!=='#full'&&($('book').dataset.preview==='stir'||location.hash==='#stir');
 let s=initial(),anim='',elapsed=0,last=0,frame=0,drag=null,stage=null;
-let serveTimer=0;
+if(preview)s.step=3;
+let motionTimer=0,fillFrom=0,fillGoal=0;
 let started=false,muted=false,firstDraw=false;
 const pointer=$('nudge');
+const steam=$('steamWord');
+const drops=makeDrops($('slots'),$('drops'),pointer);
 const coach=makeGuide(audio,showHint,hideHint);
 const step=()=>steps[s.step];
 const target=()=>s.done?null:(!s.food&&step()[2])||(!s.tool&&step()[3])||null;
@@ -44,9 +49,20 @@ function showHint(){
 }
 function announce(){
  if(!started||anim||document.hidden)return;
+ if(s.sip){audio.phonic('sip');return}
  const d=currentDirection();
- $('line').textContent=d.line;
- coach.begin(d);
+ setLine(d.line);
+ const stirring=s.step===3&&s.tool&&s.taps===0;
+ if(stirring)showWord(steam,'stir');
+ coach.begin(d,stirring?()=>{
+   if(!steam.hidden&&s.step===3&&s.tool&&!s.taps)steam.classList.add('sound');
+ }:null);
+}
+function setLine(line){
+ $('line').textContent=line;
+ if(line==='Get the spoon!'){
+   $('line').innerHTML='Get the <em>s</em>poon!';
+ }
 }
 function begin(){
  if(started)return;
@@ -76,12 +92,16 @@ function guide(){
 function paint(){
  const [,,,tool,,action]=step();
  const key=target(),canAct=!key&&!s.done;
- const line=started?currentDirection().line:'Let’s cook!';
- $('line').textContent=line;
+ const playing=s.sip&&!s.drank;
+ const line=s.sip?(s.drank?'sip!':anim==='drink'?'sip':'Listen!'):started?currentDirection().line:'Let’s cook!';
+ setLine(line);
  $('say').setAttribute('aria-label',started?'Hear again. '+line:'Listen and play');
- $('prompt').textContent=prompt();
+ $('prompt').textContent=s.drank?'Good job!':prompt();
  $('begin').hidden=started;
- $('cards').hidden=!started||!key;$('actionRow').hidden=!started||!!key;
+ $('sipPreview').hidden=started||!preview;
+ $('spelling').hidden=!playing;
+ $('cards').hidden=!started||!key;$('actionRow').hidden=!started||!!key||playing;
+ $('cupChoice').hidden=!s.done||playing;
  $('cards').innerHTML=started&&key?cardKeys().map(k=>'<button class="item" data-item="'+k+'" aria-label="'+labels[k]+'">'+icon(k)+'<span>'+labels[k]+'</span></button>').join(''):'';
  const restartIcon='<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 11a10 10 0 1 1-1 9M7 4v8h8"/></svg>';
  const waterIcon='<svg viewBox="0 0 60 60" aria-hidden="true"><path d="M30 4Q9 28 10 39a20 18 0 1 0 40 0Q51 28 30 4Z" fill="#87e4fb" stroke="#245672" stroke-width="3"/><path d="M20 41q0 4 5 6" stroke="white" fill="none" stroke-linecap="round" stroke-width="5"/></svg>';
@@ -92,12 +112,25 @@ function paint(){
  $('track').innerHTML=steps.map((_,i)=>'<i class="'+(s.done||i<s.step?'done':i===s.step?'now':'')+'"></i>').join('')+'<span>'+(s.step+1)+' / 5</span>';
  $('track').setAttribute('aria-label','Step '+(s.step+1)+' of 5');
  $('book').dataset.step=!started?'start':s.done?'done':step()[0];
+ $('book').classList.toggle('bonus',playing);
+ $('book').classList.toggle('finished',s.done&&!playing);
  $('book').dataset.taps=s.taps;
+ if(!started&&preview)showWord(steam,'stir');
+ else if(s.step===3&&s.tool&&s.taps===1&&anim==='stir')showWord(steam,'stir',true);
+ else if(s.step===4&&!s.done&&!anim)showWord(steam,'soup');
+ else showWord(steam,'');
  guide();if(!stage||$('stage').hidden)flat();
 }
-let drawBite=null;
+let drawBite=null,drawCup=null;
 function flat(){
  const st=s.step,[,,food,tool]=step();
+ if(s.sip){
+   drawBite=null;
+   drawCup??=makeFlatCup($('fallback'));
+   drawCup(s.drank?1:anim==='drink'?elapsed/lengths.drink:0,s.filled);
+   return;
+ }
+ drawCup=null;
  if(st===4){
    drawBite??=makeFlatBite($('fallback'));
    drawBite(anim==='serve'?elapsed/lengths.serve:0,s.done);
@@ -110,7 +143,7 @@ function flat(){
    (s.tool?'<div class="flatTool">'+icon(tool)+'</div>':'');
 }
 function fallback(){
- $('stage').hidden=true;$('fallback').hidden=false;$('book').dataset.render='svg';flat();if(!pointer.hidden)showHint();
+ $('stage').hidden=true;$('fallback').hidden=false;$('book').dataset.render='svg';flat();if(!s.sip&&!pointer.hidden)showHint();
 }
 function celebrate(big=false){
  $('stars').innerHTML=Array.from({length:big?14:6},(_,i)=>{
@@ -124,7 +157,7 @@ function feedback(text){
 function start(kind){
  coach.clear();
  anim=kind;elapsed=0;last=performance.now();
- if(kind==='serve')watchServe();
+ watchMotion();
  $('action').disabled=true;$('play').disabled=true;
 }
 function place(key){
@@ -148,8 +181,17 @@ function act(){
  paint();
 }
 function finish(){
- clearTimeout(serveTimer);
+ clearTimeout(motionTimer);
+ const ended=anim;
  anim='';elapsed=0;
+ if(ended==='fill'){
+   $('splash').replaceChildren();
+   if(s.filled===3){$('drops').hidden=true;start('drink');paint()}
+   return;
+ }
+ if(ended==='drink'){
+   s.drank=true;celebrate(true);paint();return;
+ }
  if(s.taps===step()[4]){
    if(s.step===4){
      s.done=true;celebrate(true);
@@ -160,11 +202,35 @@ function finish(){
  paint();announce();
 }
 function reset(){
- clearTimeout(serveTimer);
+ clearTimeout(motionTimer);
  cancelDrag();coach.clear();audio.stop({keepMusic:true});
+ drops.clearHint();$('splash').replaceChildren();
  s=initial();anim='';elapsed=0;last=performance.now();
  $('pop').replaceChildren();$('stars').replaceChildren();paint();
  announce();
+}
+function playSip(){
+ if(anim||started&&!s.done||s.sip&&!s.drank)return;
+ started=true;area.classList.remove('intro');
+ cancelDrag();coach.clear();audio.stop({keepMusic:true});audio.unlock();
+ $('stars').replaceChildren();$('pop').replaceChildren();$('splash').replaceChildren();
+ s={...initial(),step:4,done:true,sip:true};
+ drops.open();paint();announce();
+}
+function pickDrop(btn){
+ if(!s.sip||s.drank||(anim&&anim!=='fill'))return;
+ const choice=drops.choose(btn);if(!choice)return;
+ if(!choice.correct){audio.phonic(choice.letter);return}
+ const from=btn.getBoundingClientRect(),scene=$('scene').getBoundingClientRect();
+ const bead=document.createElement('i');
+ bead.style.setProperty('--dx',from.left+from.width/2-scene.left-scene.width/2+'px');
+ bead.style.setProperty('--dy',from.top+from.height/2-scene.top-scene.height*.63+'px');
+ // One bead per accepted letter, at most three. Let the next tap raise
+ // the water from its current height even while a bead is still falling.
+ $('splash').append(bead);
+ fillFrom=s.filled;fillGoal=choice.count;start('fill');
+ audio.effect('drop');audio.phonic(choice.letter,true);
+ if(choice.last)audio.phonic('sip',true);
 }
 function cancelDrag(){
  drag=null;s.look=0;$('ghost').hidden=true;$('scene').classList.remove('drop');
@@ -175,7 +241,13 @@ if(/^ko\b/i.test(navigator.language)){
  $('voice-note').lang='ko';$('voice-note').textContent='AI로 만든 영어 음성입니다';
 }
 const starters=document.querySelectorAll('.starter-food');
-starters[0].innerHTML=icon('tomato');starters[1].innerHTML=icon('carrot');
+starters[0].innerHTML=icon(preview?'spoon':'tomato');starters[1].innerHTML=icon('carrot');
+area.classList.toggle('taster',preview);
+const sipButton=cupIcon()+'<span><em>s</em>ip</span>';
+$('cupChoice').innerHTML=$('sipPreview').innerHTML=sipButton;
+$('cupChoice').addEventListener('click',playSip);
+$('sipPreview').addEventListener('click',playSip);
+$('drops').addEventListener('click',e=>pickDrop(e.target.closest('button')));
 $('begin').addEventListener('click',begin);
 $('scene').addEventListener('click',e=>{
  if(e.target.closest('button'))return;
@@ -221,7 +293,10 @@ for(const event of ['pointercancel','lostpointercapture'])area.addEventListener(
 $('cards').addEventListener('click',e=>{const tile=e.target.closest('[data-item]');if(tile&&e.detail===0)place(tile.dataset.item)});
 $('play').addEventListener('click',e=>{if(e.detail===0)act()});
 $('action').addEventListener('click',()=>{if(s.done)reset();else act()});
-$('again').addEventListener('click',()=>started?reset():begin());
+$('again').addEventListener('click',()=>{
+ if(started){reset();return}
+ s=initial();begin();
+});
 $('sound').addEventListener('click',()=>{
  muted=!muted;audio.mute(muted);$('sound').classList.toggle('off',muted);
  $('sound').setAttribute('aria-label',muted?'Turn sound on':'Mute sound');$('say').disabled=muted;
@@ -232,15 +307,14 @@ $('say').addEventListener('click',()=>{
  if(anim)return;
  audio.unlock();audio.stop({keepMusic:true});announce();
 });
-// Some visible windows receive just one animation frame per second. Advance
-// the same clock if frames stall during the bite. A hidden app stays paused.
-function watchServe(){
- clearTimeout(serveTimer);
- if(anim!=='serve'||!frame||document.hidden)return;
- const now=performance.now();
- const stalled=now-last>=100;
- if(stalled)advance(now);
- if(anim==='serve')serveTimer=setTimeout(watchServe,Math.max(16,110-(performance.now()-last)));
+// A visible browser can throttle frame callbacks. Keep each discrete cooking
+// action on the same clock, and never tick a hidden game.
+function watchMotion(){
+ clearTimeout(motionTimer);
+ if(!anim||!frame||document.hidden)return;
+ const now=performance.now(),kind=anim;
+ if(now-last>=100)advance(now);
+ if(anim===kind)motionTimer=setTimeout(watchMotion,Math.max(16,110-(performance.now()-last)));
 }
 function tick(now){
  frame=requestAnimationFrame(tick);
@@ -253,6 +327,17 @@ function advance(now){
  if(anim){
    const before=elapsed;
    elapsed+=Math.min(delta,140);
+   if(anim==='fill'){
+     const progress=Math.min(1,elapsed/lengths.fill);
+     s.filled=progress===1?fillGoal:fillFrom+(fillGoal-fillFrom)*Math.max(0,(progress-.42)/.58);
+     if($('stage').hidden)drawCup?.(0,s.filled);
+   }
+   if(anim==='drink'){
+     const duration=lengths.drink;
+     if(before<duration*.55&&elapsed>=duration*.55)audio.effect('gulp');
+     if(before<duration*.84&&elapsed>=duration*.84){audio.effect('hic');feedback('Hic!')}
+     if($('stage').hidden)drawCup?.(Math.min(1,elapsed/duration),s.filled);
+   }
    if(anim==='serve'){
      // The taste sound belongs to the sip. Crossing once avoids replaying
      // it after a background pause, a slow frame, or an interrupted drag.
@@ -267,28 +352,29 @@ function advance(now){
    }
  }
  if(started&&!anim&&!s.done&&!drag)coach.update(Math.min(delta,200));
+ if(s.sip&&!s.drank&&!anim)drops.update(delta);
  if(stage&&!$('stage').hidden)stage.render(s,now/1000,anim,anim?elapsed/lengths[anim]:0);
  if(!firstDraw){firstDraw=true;$('loading')?.remove()}
 }
 function pause(){
- clearTimeout(serveTimer);
+ clearTimeout(motionTimer);
  cancelAnimationFrame(frame);frame=0;cancelDrag();coach.clear();audio.stop();
 }
 function resume(){
  if(frame||document.hidden)return;
  last=performance.now();frame=requestAnimationFrame(tick);
- if(anim==='serve')watchServe();
+ if(anim)watchMotion();
  if(started){
    audio.unlock();
-   if(!s.done)announce();
+   if(!s.done||s.sip&&!s.drank)announce();
  }
 }
 document.addEventListener('visibilitychange',()=>document.hidden?pause():resume());
 window.addEventListener('pagehide',e=>{pause();if(!e.persisted)stage?.cleanup()});
 window.addEventListener('pageshow',()=>{if(firstDraw)resume()});
 try{
- const {makeStage}=await import('./stage.js?v=spoon-1');
- stage=makeStage($('stage'),fallback,()=>{$('stage').hidden=false;$('fallback').hidden=true;$('book').dataset.render='toon';if(!pointer.hidden)showHint()});
+ const {makeStage}=await import('./stage.js?v=sip-1');
+ stage=makeStage($('stage'),fallback,()=>{$('stage').hidden=false;$('fallback').hidden=true;$('book').dataset.render='toon';if(!s.sip&&!pointer.hidden)showHint()});
  stage.render(s,0,'',0);$('book').dataset.render='toon';
 }catch(error){stage?.cleanup();stage=null;console.warn('3D kitchen unavailable',error);fallback()}
 paint();resume();

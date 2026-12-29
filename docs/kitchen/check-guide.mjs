@@ -1,5 +1,6 @@
 // Run with node docs/kitchen/check-guide.mjs. No browser, devices or network.
 import assert from 'node:assert/strict';
+import {statSync} from 'node:fs';
 import {makeGuide,directionFor} from '../../test/kitchen/guide.js';
 import {createAudio} from '../../test/kitchen/audio.js';
 import {clipUrl} from '../../test/kitchen/recordings.js';
@@ -213,6 +214,49 @@ try {
   recorded.cue(tomato.line);await settle();assert.equal(requests.length,beforeReload+1); // oldest evicted
 
   window={...phone,AudioContext:ClipAudio};heard.length=events.length=0;
+  // The initial s only lights up when playback really starts, never when
+  // the line enters the queue, the direction has changed or sound is off.
+  const sip=createAudio();sip.unlock();
+  const stir=directionFor({step:3,taps:0},null);
+  const stirring=makeGuide(sip,show,hide);
+  const starts=[],onStart=()=>starts.push(events.at(-1)?.url);
+  sip.say('one');stirring.begin(stir,onStart);await flush();
+  assert.equal(starts.length,0);
+  await settle();assert.deepEqual(starts,[clipUrl(stir.line)]);
+  sip.say('two');stirring.begin(stir,onStart);stirring.clear();await settle();
+  assert.equal(starts.length,1);
+  events.length=0;
+  const path=key=>'../assets/phonics/sounds/'+(key==='sip'?'word_sip':'phoneme_'+key)+'.mp3';
+  for(const key of ['s','i','p','t','sip']){
+    const file=new URL('../../test/'+path(key),import.meta.url);
+    assert.ok(statSync(file).size>3000);
+    sip.phonic(key);await settle();assert.equal(events.pop().url,path(key));
+  }
+  for(const fx of ['drop','gulp','hic']){
+    sip.effect(fx);await settle();
+    const s=events.pop().samples;
+    assert.ok(s.some(x=>x>.02) && s.every(x=>Math.abs(x)<1));
+  }
+  for(const key of ['s','i','p']){sip.effect('drop');sip.phonic(key)}
+  sip.phonic('sip');await settle();
+  assert.deepEqual(events.filter(b=>b.url).map(b=>b.url),[path('p'),path('sip')]);
+  events.length=0;
+  for(const key of ['s','i','p']){sip.effect('drop');sip.phonic(key,true);if(key==='i')sip.phonic('t')}
+  sip.phonic('sip',true);await settle();
+  assert.deepEqual(events.filter(b=>b.url).map(b=>b.url),['s','i','p','sip'].map(path));
+  events.length=0;
+  sip.mute(true);sip.cue(stir.line,{onStart});sip.phonic('s');sip.effect('drop');sip.mute(false);
+  sip.phonic('x');await settle();assert.equal(events.length,0);assert.equal(starts.length,1);
+  const failing=createAudio();failing.unlock();globalThis.fetch=async()=>({ok:false});
+  failing.phonic('s');failing.phonic('sip');await settle();
+  assert.ok(!heard.length && !events.length,'no device letter-name fallback');
+  failing.cue(stir.line,{onStart});await flush();
+  assert.equal(starts.length,1);
+  heard.at(-1).onstart();heard.at(-1).onstart();
+  assert.equal(starts.length,2);await settle();
+  failing.cue(stir.line,{onStart});await flush();failing.clearCue();
+  heard.at(-1).onstart();await settle();assert.equal(starts.length,2);
+  globalThis.fetch=success;heard.length=events.length=0;
   const mixed=createAudio();mixed.unlock();
   mixed.cue(tomato.line);await settle();assert.equal(heard.length,0);
   assert.equal(events.pop().url,clipUrl(tomato.line));
@@ -228,9 +272,11 @@ try {
   let release;
   ClipAudio.prototype.decodeAudioData=data=>new Promise(resolve=>{release=()=>resolve(clip(data))});
   for(const cancel of [()=>mixed.clearCue(),()=>mixed.stop(),()=>mixed.mute(true)]){
-    release=null;mixed.cue(faucet.line);await flush();assert.equal(typeof release,'function');
+    release=null;mixed.cue(faucet.line,{onStart});await flush();assert.equal(typeof release,'function');
     cancel();release();await settle();assert.ok(mixed.idle());mixed.mute(false);
   }
+  assert.equal(starts.length,2,'no late start after a cancelled decode');
+  mixed.phonic('i');await flush();mixed.stop();release();await settle();
   assert.equal(heard.length,2);assert.equal(events.length,0);
   mixed.cue(faucet.line);await flush();drain();release();await settle();
   assert.equal(heard.length,3);assert.equal(heard.at(-1).text,faucet.line);
@@ -247,4 +293,4 @@ try {
   globalThis.fetch=original.fetch;
   Date.now=original.now;delete globalThis.window;delete globalThis.CookVoice;
 }
-console.log('PASS: 14 targets, reminders, 27 recorded lines, cache, counts, cancellation, fallback, silence, music ducking and resume');
+console.log('PASS: 14 targets, reminders, 27 recorded lines, cue starts, 5 phonics clips, sip effects, cache, counts, cancellation, fallback, silence, music ducking and resume');

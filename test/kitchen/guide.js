@@ -34,10 +34,11 @@ export function makeGuide(audio,show,hide){
  function clear(){
    current=null;audio.clearCue();hide();
  }
- function begin(direction){
+ function begin(direction,onStart){
    clear();
    current=direction;times=0;delay=3600;
-   audio.cue(direction.line);
+   if(onStart)audio.cue(direction.line,{onStart});
+   else audio.cue(direction.line);
  }
  function offer(){
    if(!current?.hint||times>=2)return;

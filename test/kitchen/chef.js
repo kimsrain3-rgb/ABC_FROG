@@ -215,22 +215,25 @@ export function createChef() {
   }
   function update(time,mode='idle',progress=0,lookX=0) {
     const p=clamp(progress), bounce=sin(PI*p);
-    const yum=mode==='yum', eating=mode==='eat';
-    const taste=eating?smooth((p-.58)/.085):0;
-    const cheer=yum?1:mode==='happy'?bounce:eating?smooth((p-.8)/.19):0;
-    const bite=eating?smooth((p-.41)/.17)*(1-smooth((p-.63)/.095)):0;
+    const yum=mode==='yum',drinking=mode==='drink',eating=mode==='eat'||drinking;
+    const taste=eating?smooth((p-(drinking?.41:.58))/.085):0;
+    const cheer=yum?1:mode==='happy'?bounce:drinking?smooth((p-.9)/.1):eating?smooth((p-.8)/.19):0;
+    const bite=drinking?.48*smooth((p-.27)/.11)*(1-smooth((p-.58)/.1)):
+      eating?smooth((p-.41)/.17)*(1-smooth((p-.63)/.095)):0;
     const watching=eating?smooth(p/.19)*(1-taste):0;
-    const gulp=eating?sin(PI*clamp((p-.70)/.14)):0;
+    const hiccup=drinking?sin(PI*clamp((p-.82)/.105)):0;
+    const gulp=drinking?smooth((p-.42)/.15)*(1-smooth((p-.62)/.12)):
+      eating?sin(PI*clamp((p-.70)/.14)):0;
     const lean=eating?smooth(p/.2)*(1-smooth((p-.8)/.2)):0;
     const sway=sin(time*2.76);
     const breath=.027*sin(time*2.96);
     const gaze=Math.min(1,Math.max(-1,lookX));
     // Lean over the back edge of the table, keeping the apron behind it.
     head.position.z=.56*lean;
-    head.position.y=breath+.049*cheer-.124*bite-.076*watching+.103*gulp+.022*cheer*sin(time*7.4);
+    head.position.y=breath+.049*cheer-.124*bite-.076*watching+.103*gulp+.022*cheer*sin(time*7.4)+.145*hiccup;
     head.rotation.set(.046+.097*watching-.096*gulp,.075*gaze+.021*sin(time*1.42),.022*sway+.064*cheer-.042*watching);
     body.scale.y=1-.016*sin(time*2.96);
-    hat.rotation.z=.085+.035*sway+.067*cheer;
+    hat.rotation.z=.085+.035*sway+.067*cheer-.18*hiccup;
     const blink=clamp(1-Math.abs((time+.5)%3.67-2.83)*8.8);
     const closed=Math.max(blink*(1-watching),cheer,taste);
     for(const {eye,pupil,smile,s} of eyes) {
@@ -245,7 +248,7 @@ export function createChef() {
       hand.position.set(s*(1.47-.076*bite),-1.141+wave*.193,.918);
       hand.rotation.z=s*(.094+.105*wave);
     }
-    smile(.06+.68*cheer+1.04*bite,.46*bite+.92*gulp);
+    smile(.06+.68*cheer+1.04*bite+.82*hiccup,.46*bite+.92*gulp+1.36*hiccup);
     lips.position.set(0,-.386,1.025);
   }
   function place(aspect,p,reduced){
